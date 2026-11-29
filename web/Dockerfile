@@ -9,7 +9,7 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-in
 COPY . .
 RUN composer dump-autoload --optimize --no-dev --classmap-authoritative
 
-FROM serversideup/php:8.3-fpm-nginx
+FROM serversideup/php:8.6-fpm-nginx
 USER root
 RUN install-php-extensions intl \
     && php -r 'foreach (["intl", "pcntl"] as $e) { if (!extension_loaded($e)) { fwrite(STDERR, "missing ext-$e\n"); exit(1); } }'
