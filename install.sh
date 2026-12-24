@@ -10,6 +10,7 @@
 #   APP_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME
 #   MAIL_PASSWORD MAIL_FROM_ADDRESS [APP_NAME] [IPINFO_TOKEN] [DMARC_BRAND_NAME]
 #   [PUBLIC_SITE_ENABLED=true TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY]   (public page + free account requests)
+#   [CLOUDFLARE_TUNNEL=true CLOUDFLARE_TUNNEL_TOKEN]   (web UI through Cloudflare Tunnel)
 #   [ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD]   (creates the first MSP admin)
 #
 # See docs/INSTALL.md for what each setting means.
@@ -49,7 +50,7 @@ on_error() {
 trap 'on_error "${LINENO}" "${BASH_COMMAND}"' ERR
 
 usage() {
-  sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
@@ -178,6 +179,25 @@ pin_name_prefixes() {
   [[ -n "$(env_get SESSION_COOKIE)" ]] || env_set SESSION_COOKIE "${dash}-session"
 }
 
+uses_tunnel() { [[ "$(env_get CLOUDFLARE_TUNNEL)" == true ]]; }
+
+# COMPOSE_FILE in .env makes every "docker compose" command include the tunnel; other files listed there are kept.
+set_compose_files() {
+  local files; files="$(env_get COMPOSE_FILE)"
+  if uses_tunnel; then
+    if [[ -z "$files" ]]; then
+      files=docker-compose.yml
+      # Compose only loads this one by itself while COMPOSE_FILE is unset.
+      [[ -f "${SCRIPT_DIR}/docker-compose.override.yml" ]] && files+=:docker-compose.override.yml
+    fi
+    [[ ":${files}:" == *:docker-compose.tunnel.yml:* ]] || files+=:docker-compose.tunnel.yml
+    env_set COMPOSE_FILE "$files"
+  elif [[ ":${files}:" == *:docker-compose.tunnel.yml:* ]]; then
+    files=":${files}:"; files="${files/:docker-compose.tunnel.yml:/:}"; files="${files#:}"
+    env_set COMPOSE_FILE "${files%:}"
+  fi
+}
+
 random_hex() { openssl rand -hex "$1"; }
 
 # ---------------------------------------------------------------- checks
@@ -218,11 +238,12 @@ check_requirements() {
 
   install_docker_if_needed
 
-  local port in_use=()
-  for port in 25 80 443; do
+  local port in_use=() ports=(25 80 443)
+  uses_tunnel && ports=(25 80)
+  for port in "${ports[@]}"; do
     if ss -ltnH "sport = :${port}" 2>/dev/null | grep -q .; then
       # Our own stack holding the port is fine (re-run).
-      if ! docker compose -f "${SCRIPT_DIR}/docker-compose.yml" ps --status running 2>/dev/null | grep -qE 'caddy|smtp-receiver'; then
+      if ! compose ps --status running 2>/dev/null | grep -qE 'caddy|smtp-receiver'; then
         in_use+=("$port")
       fi
     fi
@@ -232,7 +253,7 @@ check_requirements() {
     ss -ltnp 2>/dev/null | grep -E ":($(IFS='|'; echo "${in_use[*]}"))\b" || true
     die "Stop that service (e.g. postfix, apache2, nginx) and re-run."
   fi
-  ok "Ports 25, 80 and 443 are free"
+  ok "Ports ${ports[*]} are free"
 }
 
 install_docker_if_needed() {
@@ -281,7 +302,7 @@ configure() {
 
   # Start from current .env values (or the caller's environment in non-interactive mode).
   local k
-  for k in APP_NAME APP_HOST WWW_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
+  for k in APP_NAME APP_HOST WWW_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY CLOUDFLARE_TUNNEL CLOUDFLARE_TUNNEL_TOKEN; do
     if [[ -z "${!k:-}" ]]; then
       local v; v="$(env_get "$k")"
       # Ignore the placeholder values from .env.example.
@@ -370,6 +391,16 @@ configure() {
     fi
   fi
 
+  echo
+  echo "  ${DIM}Cloudflare Tunnel for the web UI (docs/INSTALL.md §8). Report mail still arrives directly on port 25:${RESET}"
+  ask_yes_no CLOUDFLARE_TUNNEL "Publish the web UI through Cloudflare Tunnel?"
+  if [[ "$CLOUDFLARE_TUNNEL" == true ]]; then
+    ask CLOUDFLARE_TUNNEL_TOKEN "Tunnel token (or the whole command Cloudflare shows)" "" secret
+    # Tokens are base64 of a JSON object, so they always start with "eyJ".
+    [[ "$CLOUDFLARE_TUNNEL_TOKEN" =~ (eyJ[A-Za-z0-9+/=_-]{20,}) ]] || die "That doesn't look like a tunnel token (it starts with eyJ)."
+    CLOUDFLARE_TUNNEL_TOKEN="${BASH_REMATCH[1]}"
+  fi
+
   env_set APP_NAME "$APP_NAME"
   env_set APP_HOST "$APP_HOST"
   env_set WWW_HOST "$WWW_HOST"
@@ -390,6 +421,9 @@ configure() {
   env_set PUBLIC_SITE_ENABLED "$PUBLIC_SITE_ENABLED"
   env_set TURNSTILE_SITE_KEY "$TURNSTILE_SITE_KEY"
   env_set TURNSTILE_SECRET_KEY "$TURNSTILE_SECRET_KEY"
+  env_set CLOUDFLARE_TUNNEL "$CLOUDFLARE_TUNNEL"
+  env_set CLOUDFLARE_TUNNEL_TOKEN "$CLOUDFLARE_TUNNEL_TOKEN"
+  set_compose_files
 
   # Secrets: generated once, never overwritten on re-runs.
   [[ -n "$(env_get APP_KEY)" ]] || env_set APP_KEY "base64:$(openssl rand -base64 32)"
@@ -418,12 +452,21 @@ check_dns() {
   local ips; ips="$(server_ips | paste -sd' ' -)"
 
   echo "  Publish these records in your DNS (this server's address${ips:+ appears to be: ${BOLD}${ips}${RESET}}):"
-  printf '    %-45s %-5s %s\n' "${app_host}" "A" "<server IPv4>"
-  [[ -z "$www_host" ]] || printf '    %-45s %-5s %s\n' "${www_host}" "A" "<server IPv4>"
+  if ! uses_tunnel; then
+    printf '    %-45s %-5s %s\n' "${app_host}" "A" "<server IPv4>"
+    [[ -z "$www_host" ]] || printf '    %-45s %-5s %s\n' "${www_host}" "A" "<server IPv4>"
+  fi
   printf '    %-45s %-5s %s\n' "${mx_host}" "A" "<server IPv4>"
   printf '    %-45s %-5s %s\n' "${reports}" "MX" "10 ${mx_host}."
   printf '    %-45s %-5s %s\n' "*._report._dmarc.${reports}" "TXT" "\"v=DMARC1\""
   echo
+  if uses_tunnel; then
+    echo "  In Cloudflare, add these public hostnames to the tunnel (this creates their DNS records):"
+    printf '    %-45s %s\n' "${app_host}" "http://caddy:8081"
+    [[ -z "$www_host" ]] || printf '    %-45s %s\n' "${www_host}" "http://caddy:8081"
+    echo "  Set ${mx_host} to \"DNS only\" (grey cloud): Cloudflare's proxy doesn't carry mail."
+    echo
+  fi
 
   local missing=0 host
   for host in "$app_host" "$mx_host"; do
@@ -433,6 +476,9 @@ check_dns() {
     else
       ok "${host} → ${addrs}"
     fi
+    if [[ "$host" == "$mx_host" && " $addrs" =~ \ (104\.(1[6-9]|2[0-7])\.|172\.(6[4-9]|7[01])\.) ]]; then
+      warn "${host} points at Cloudflare's proxy, so no reports will arrive. Set it to \"DNS only\" (grey cloud) in Cloudflare."
+    fi
   done
 
   if [[ -n "$www_host" && -z "$(resolve "$www_host")" ]]; then
@@ -440,7 +486,11 @@ check_dns() {
   fi
 
   if [[ $missing -eq 1 ]]; then
-    warn "HTTPS certificates can't be issued until these hostnames resolve to this server."
+    if uses_tunnel; then
+      warn "The web UI needs its tunnel hostname, and the mail server's certificate needs ${mx_host} to resolve to this server."
+    else
+      warn "HTTPS certificates can't be issued until these hostnames resolve to this server."
+    fi
     if [[ $INTERACTIVE -eq 1 ]] && ! confirm "Continue anyway? (Caddy keeps retrying in the background)"; then
       die "Add the DNS records, wait a few minutes, then re-run ./install.sh"
     fi
@@ -449,11 +499,16 @@ check_dns() {
 
 # ---------------------------------------------------------------- start
 
-compose() { docker compose -f "${SCRIPT_DIR}/docker-compose.yml" --project-directory "${SCRIPT_DIR}" "$@"; }
+# Without -f, so COMPOSE_FILE in .env applies, exactly as when running "docker compose" by hand.
+compose() { (cd "$SCRIPT_DIR" && docker compose "$@"); }
 
 start_stack() {
   step "Building and starting the services (the first build takes a few minutes)"
   compose up -d --build
+  if ! uses_tunnel; then
+    # Compose leaves the connector running after the tunnel is turned off.
+    docker ps -aq --filter label=com.docker.compose.project=dmarc --filter label=com.docker.compose.service=cloudflared | xargs -r docker rm -f >/dev/null
+  fi
   ok "Containers started"
 
   printf '  Waiting for the app to become ready'
@@ -474,6 +529,14 @@ post_install() {
     ok "IP database installed"
   else
     warn "Couldn't download the IP database now; the scheduler retries hourly."
+  fi
+
+  if uses_tunnel; then
+    if compose exec -T cloudflared cloudflared tunnel --metrics 127.0.0.1:2000 ready >/dev/null 2>&1; then
+      ok "Cloudflare Tunnel connected"
+    else
+      warn "The Cloudflare Tunnel isn't connected yet. Check: docker compose logs cloudflared"
+    fi
   fi
 
   local admins

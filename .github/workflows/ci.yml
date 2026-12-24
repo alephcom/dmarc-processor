@@ -64,6 +64,25 @@ jobs:
           # A name can't be both the redirect and the mail server.
           MX_HOSTNAME=status.ci-brand.example "$dir/install.sh" --config-only --non-interactive --reconfigure
           grep -qx "WWW_HOST=''" "$dir/.env"
+      - name: Cloudflare Tunnel can be turned on and off
+        env:
+          ACME_EMAIL: ops@ci-test.example
+          MAIL_HOST: smtp.ci-test.example
+        run: |
+          dir=$(mktemp -d) && cp -r install.sh .env.example docker-compose.yml docker-compose.tunnel.yml docker "$dir" && cd "$dir"
+          token=eyJhIjoiY2ktdGVzdCIsInQiOiJjaSIsInMiOiJjaSJ9
+          APP_HOST=ci-tunnel.example CLOUDFLARE_TUNNEL=yes CLOUDFLARE_TUNNEL_TOKEN="docker run cloudflare/cloudflared tunnel run --token $token" \
+            ./install.sh --config-only --non-interactive
+          grep -qx "CLOUDFLARE_TUNNEL_TOKEN='$token'" .env
+          grep -qx "COMPOSE_FILE='docker-compose.yml:docker-compose.tunnel.yml'" .env
+          docker compose config --format json > on.json
+          jq -e '[.services.caddy.ports[].published] == ["80"]' on.json
+          jq -e --arg t "$token" '.services.cloudflared.environment.TUNNEL_TOKEN == $t' on.json
+          docker run --rm -e APP_HOST=ci-tunnel.example -e WWW_HOST=www.ci-tunnel.example -e MX_HOSTNAME=mx.ci-tunnel.example -e ACME_EMAIL \
+            -v "$PWD/docker/caddy:/c:ro" caddy:2.10-alpine caddy validate --config /c/Caddyfile.tunnel --adapter caddyfile
+          CLOUDFLARE_TUNNEL=no ./install.sh --config-only --non-interactive --reconfigure
+          grep -qx "COMPOSE_FILE='docker-compose.yml'" .env
+          docker compose config --format json | jq -e '(.services | has("cloudflared") | not) and ([.services.caddy.ports[].published] | index("443") != null)'
       - name: Re-run keeps generated secrets
         run: |
           before=$(grep '^APP_KEY=' .env)

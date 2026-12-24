@@ -6,7 +6,7 @@ This guide sets up the whole stack on one Linux server with Docker Compose. Budg
 
 - A Linux VPS: 2 vCPU, 4 GB RAM and 40 GB disk handles roughly 500 domains
 - Docker Engine 24+ with the Compose plugin
-- Inbound TCP **25** (SMTP), **80** and **443** open. Many providers block port 25 by default; ask them to unblock it for inbound mail.
+- Inbound TCP **25** (SMTP), **80** and **443** open (443 isn't needed with Cloudflare Tunnel, section 8). Many providers block port 25 by default; ask them to unblock it for inbound mail.
 - A domain you control for the service (examples below use `example-msp.com`)
 - An SMTP relay for outbound mail (alerts, invitations, summaries): your existing provider, Microsoft 365, SES, Postmark…
 
@@ -172,6 +172,27 @@ The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it 
 
 To rename a running install, use `sudo ./install.sh --reconfigure`. Laravel names its queues, cache and sessions after `APP_NAME`, so the installer first pins the old names (`REDIS_PREFIX`, `CACHE_PREFIX`, `HORIZON_PREFIX`, `SESSION_COOKIE`): queued reports are still processed and nobody is signed out. If you only edit `APP_NAME` in `.env`, or the installer warns that it can't convert the old name, everyone has to sign in again and jobs still waiting are not run.
 
-## 8. Next
+## 8. Cloudflare Tunnel (optional)
+
+The web UI can be published through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/) instead of an open port 443. Reports arrive as email, which a tunnel can't carry, so ports **25** and **80** (for the mail server's certificate) stay open and `MX_HOSTNAME` still reveals the server's address.
+
+1. In Cloudflare's Zero Trust dashboard, create a tunnel with the **cloudflared** connector, choose **Docker** and copy the command it shows. Don't run it: the installer only needs the token in it.
+2. On the server, run the installer, answer yes to Cloudflare Tunnel and paste the token:
+
+   ```bash
+   sudo ./install.sh --reconfigure
+   ```
+3. In the tunnel, add a public hostname for `APP_HOST`, and one for `WWW_HOST` if you use it. Service type **HTTP**, URL `caddy:8081`. Cloudflare creates the DNS records; delete any old A/AAAA records for those names first.
+4. Set the `MX_HOSTNAME` record to **DNS only** (grey cloud). Behind Cloudflare's proxy no reports arrive.
+5. Turn off **Email Address Obfuscation** for the zone: it can garble the DMARC records people copy from the app.
+6. Close port 443 in your firewall.
+
+The installer sets `COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel.yml` in `.env`, so all `docker compose` commands include the tunnel. It needs Docker Compose 2.24.4 or later. Cloudflare's free certificate covers `example.ca` and `www.example.ca`, but not deeper names such as `dmarc.app.example.ca`.
+
+Cloudflare Access is a good extra lock on `/admin`. Don't put it on the whole site: customers, invitations and shared report links would be blocked.
+
+To go back, restore the A/AAAA records, open port 443, and answer no when you run the installer with `--reconfigure`.
+
+## 9. Next
 
 See [OPERATIONS.md](OPERATIONS.md) for upgrades, backups, moving to a new server, monitoring and troubleshooting.

@@ -25,6 +25,9 @@ return [
     // How long cached IP intelligence (rDNS, ASN, sender match) stays fresh.
     'ip_intel_ttl_days' => 30,
 
+    // The web UI is published through Cloudflare Tunnel, so its DNS record doesn't point at this server.
+    'cloudflare_tunnel' => (bool) env('CLOUDFLARE_TUNNEL', false),
+
     // Branding on printable reports and emails (MSP branding; tenants don't customize).
     'brand_name' => env('DMARC_BRAND_NAME', env('APP_NAME', 'DMARC Monitor')),
     'brand_logo_url' => env('DMARC_BRAND_LOGO_URL'), // https URL or /path under public/

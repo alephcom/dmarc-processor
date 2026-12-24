@@ -35,6 +35,16 @@ class InstallCommandTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_tunnel_installs_are_told_to_add_a_tunnel_hostname(): void
+    {
+        config(['dmarc.cloudflare_tunnel' => true]);
+        $this->app->instance(Resolver::class, new ArrayResolver);
+        $this->artisan('dmarc:install --check')
+            ->expectsOutputToContain('Add dmarc.msp.test as a public hostname of your Cloudflare Tunnel')
+            ->doesntExpectOutputToContain('dmarc.msp.test.                    A ')
+            ->assertFailed();
+    }
+
     public function test_passes_when_everything_is_in_place(): void
     {
         $dns = new class extends ArrayResolver

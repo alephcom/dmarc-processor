@@ -48,7 +48,8 @@ usage() {
   exit 0
 }
 
-compose() { docker compose -f "${ROOT}/docker-compose.yml" --project-directory "${ROOT}" "$@"; }
+# Without -f, so COMPOSE_FILE in .env applies (e.g. docker-compose.tunnel.yml).
+compose() { (cd "$ROOT" && docker compose "$@"); }
 
 need_docker() {
   if [[ $EUID -ne 0 ]] && ! docker info >/dev/null 2>&1; then
@@ -110,6 +111,8 @@ do_export() {
 
   step "Stopping services"
   # Stop the entry points first so nothing new arrives, then everything except the database.
+  # The tunnel too: left connected, it would keep taking visitors away from the new server.
+  if compose config --services | grep -x cloudflared >/dev/null; then compose stop cloudflared; fi
   compose stop caddy smtp-receiver
   compose stop scheduler worker web redis
   compose up -d mariadb
@@ -260,7 +263,8 @@ do_import() {
   "${ROOT}/install.sh" "${args[@]}"
 
   printf '\nNext:\n'
-  printf '  1. Point the A/AAAA records of the web UI and MX hostnames at this server.\n'
+  printf '  1. Point the A/AAAA records of the web UI and MX hostnames at this server\n'
+  printf '     (with Cloudflare Tunnel only the MX hostname; the tunnel reconnects by itself).\n'
   printf '  2. Once DNS has switched, check: docker compose exec web php artisan dmarc:install --check\n'
   printf '     and: scripts/smtp-test.py <MX hostname> --reports-domain <reports domain>\n'
   printf '  3. Delete the bundle (it contains secrets); keep the old server stopped for a few days.\n'
