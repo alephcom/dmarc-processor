@@ -1,8 +1,8 @@
 @extends('public.layout')
 
 @php
-    $brand = config('dmarc.brand_name') ?: config('app.name');
-    $operator = config('dmarc.public_site.operator') ?: $brand;
+    $brand = config('app.name');
+    $operator = config('dmarc.public_site.operator') ?: (config('dmarc.brand_name') ?: config('app.name'));
     $contact = config('dmarc.brand_contact');
     $retentionDays = (int) config('dmarc.default_retention_days', 395);
     $repo = config('dmarc.public_site.repo_url');

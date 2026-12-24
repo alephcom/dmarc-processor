@@ -91,14 +91,23 @@ class PublicSiteTest extends TestCase
     {
         $this->enable();
         config([
-            'dmarc.brand_name' => 'North Mail Shield',
+            'app.name' => 'mailshield.test',
+            'dmarc.brand_name' => 'North Reports Inc.',
+            'dmarc.brand_logo_url' => 'https://north.test/logo.png',
             'dmarc.brand_contact' => 'support@north.test',
+            'dmarc.public_site.operator' => 'North Hosting Ltd.',
         ]);
 
-        $this->get('/')
-            ->assertOk()
-            ->assertSee('North Mail Shield')
-            ->assertSee('support@north.test');
+        // The site goes by its own name; the company only appears as the operator.
+        foreach (['/', '/check', '/privacy', '/request-account', '/request-account/thanks'] as $url) {
+            $this->get($url)
+                ->assertOk()
+                ->assertSee('alt="">mailshield.test</a>', false)
+                ->assertSee('Operated by North Hosting Ltd.')
+                ->assertSee('support@north.test')
+                ->assertDontSee('North Reports Inc.')
+                ->assertDontSee('north.test/logo.png');
+        }
     }
 
     public function test_privacy_page_and_noindex_thanks_page(): void

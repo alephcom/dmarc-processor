@@ -154,6 +154,7 @@ TURNSTILE_SECRET_KEY=...
 PUBLIC_SITE_FREE_MONTHLY_EMAILS=10000
 PUBLIC_SITE_REVIEW_HOURS=48
 PUBLIC_SITE_REPO_URL=https://github.com/alephcom/dmarc-processor
+PUBLIC_SITE_OPERATOR="Aleph Communications Ltd."   # set this to your company
 ```
 
 To get the Turnstile keys, open the Cloudflare dashboard → **Turnstile** → **Add widget**, enter your web UI hostname (e.g. `dmarc.example-msp.com`) and choose **Managed** mode. Without the keys the form still works, protected only by rate limiting and a hidden honeypot field, and `dmarc:install --check` shows a warning.
@@ -168,7 +169,7 @@ docker compose up -d
 
 ### Using your own name
 
-The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected. The installer then also sets `WWW_HOST=www.example.ca`, which redirects to the bare domain; give it an A/AAAA record pointing at the server. To redirect other names, list them all, e.g. `WWW_HOST="www.example.ca, old.example.net"`; the installer keeps your list.
+The site name is `APP_NAME`, shown on the public pages, the sign-in screens and in emails. Your company name can differ: `DMARC_BRAND_NAME` is used on printable reports (it follows `APP_NAME` unless you set it), and `PUBLIC_SITE_OPERATOR` in the public site's "Operated by" line. The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected. The installer then also sets `WWW_HOST=www.example.ca`, which redirects to the bare domain; give it an A/AAAA record pointing at the server. To redirect other names, list them all, e.g. `WWW_HOST="www.example.ca, old.example.net"`; the installer keeps your list.
 
 To rename a running install, use `sudo ./install.sh --reconfigure`. Laravel names its queues, cache and sessions after `APP_NAME`, so the installer first pins the old names (`REDIS_PREFIX`, `CACHE_PREFIX`, `HORIZON_PREFIX`, `SESSION_COOKIE`): queued reports are still processed and nobody is signed out. If you only edit `APP_NAME` in `.env`, or the installer warns that it can't convert the old name, everyone has to sign in again and jobs still waiting are not run.
 
