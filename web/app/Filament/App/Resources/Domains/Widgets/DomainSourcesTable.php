@@ -19,6 +19,7 @@ use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
@@ -74,11 +75,9 @@ class DomainSourcesTable extends TableWidget
                         default => 'Single server',
                     }),
                 TextColumn::make('total')->label('Messages')->numeric()->sortable()->alignEnd(),
-                TextColumn::make('pass_rate')->label('DMARC pass')->alignEnd()->badge()
-                    ->state(fn (DomainSource $r) => DomainStats::rate((int) $r->pass, (int) $r->total))
-                    ->formatStateUsing(fn ($state) => $state === null ? '—' : $state.'%')
-                    ->color(fn ($state) => $state === null ? 'gray' : ($state >= 98 ? 'success' : ($state >= 90 ? 'warning' : 'danger')))
-                    ->icon(fn ($state) => $state !== null && $state >= 98 ? Heroicon::CheckCircle : Heroicon::ExclamationTriangle),
+                ViewColumn::make('pass_rate')->label('DMARC pass')->alignEnd()
+                    ->view('filament.tables.pass-rate')
+                    ->state(fn (DomainSource $r) => DomainStats::rate((int) $r->pass, (int) $r->total)),
                 TextColumn::make('dkim_rate')->label('DKIM aligned')->alignEnd()->toggleable()
                     ->state(fn (DomainSource $r) => DomainStats::rate((int) $r->dkim, (int) $r->total))
                     ->formatStateUsing(fn ($state) => $state === null ? '—' : $state.'%'),

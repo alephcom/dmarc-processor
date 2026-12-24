@@ -10,6 +10,6 @@
         <span role="img" aria-label="{{ $rate }}% passing" style="display: inline-block; width: 4rem; height: 0.375rem; border-radius: 9999px; background: color-mix(in oklab, var(--gray-400) 25%, transparent); overflow: hidden;">
             <span style="display: block; height: 100%; width: {{ max(2, min(100, $rate)) }}%; border-radius: inherit; background: var(--{{ $color }}-500);"></span>
         </span>
-        <span style="min-width: 3.25rem; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.875rem; color: var(--{{ $color }}-600);">{{ $rate }}%</span>
+        <span class="dm-rate" style="--c: var(--{{ $color }}-600); --cd: var(--{{ $color }}-400); min-width: 3.25rem; text-align: right; font-variant-numeric: tabular-nums; font-size: 0.875rem;">{{ $rate }}%</span>
     @endif
 </div>

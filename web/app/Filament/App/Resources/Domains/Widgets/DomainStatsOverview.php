@@ -27,7 +27,7 @@ class DomainStatsOverview extends StatsOverviewWidget
                 ->description($t['total'] ? $period : 'No reports in this period yet'),
             Stat::make('Passing DMARC', $pass === null ? '—' : $pass.'%')
                 ->description($t['total'] ? number_format($t['total'] - $t['dmarc_pass']).' failing' : 'Waiting for data')
-                ->descriptionIcon($pass !== null && $pass >= 98 ? 'heroicon-m-check-circle' : 'heroicon-m-exclamation-triangle')
+                ->descriptionIcon($pass === null ? 'heroicon-m-clock' : ($pass >= 98 ? 'heroicon-m-check-circle' : 'heroicon-m-exclamation-triangle'))
                 ->color($pass === null ? 'gray' : ($pass >= 98 ? 'success' : ($pass >= 90 ? 'warning' : 'danger'))),
             Stat::make('Senders to review', (string) $unknown)
                 ->description($unknown ? 'Failing, not marked legitimate' : 'Nothing needs review')

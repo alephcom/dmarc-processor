@@ -12,6 +12,7 @@ use Filament\Resources\Pages\ManageRelatedRecords;
 use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
@@ -59,10 +60,9 @@ class DomainReports extends ManageRelatedRecords
                 TextColumn::make('date_begin')->label('Period')->sortable()
                     ->formatStateUsing(fn (Report $r) => $r->date_begin->format('M j, H:i').' – '.$r->date_end->format('M j, H:i').' UTC'),
                 TextColumn::make('message_count')->label('Messages')->numeric()->alignEnd()->sortable(),
-                TextColumn::make('pass_rate')->label('DMARC pass')->alignEnd()->badge()
-                    ->state(fn (Report $r) => $r->message_count ? round($r->passing / $r->message_count * 100, 1) : null)
-                    ->formatStateUsing(fn ($state) => $state === null ? '—' : $state.'%')
-                    ->color(fn ($state) => $state === null ? 'gray' : ($state >= 98 ? 'success' : ($state >= 90 ? 'warning' : 'danger'))),
+                ViewColumn::make('pass_rate')->label('DMARC pass')->alignEnd()
+                    ->view('filament.tables.pass-rate')
+                    ->state(fn (Report $r) => $r->message_count ? round($r->passing / $r->message_count * 100, 1) : null),
                 TextColumn::make('report_id')->label('Report ID')->limit(24)->copyable()->searchable()
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Received')->since()->sortable()

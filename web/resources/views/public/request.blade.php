@@ -26,7 +26,7 @@
         aside li { margin-bottom: 10px; padding-left: 4px; }
         .panel .button { margin-top: 24px; }
         @media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } }
-        @media (max-width: 560px) { .wrap { padding: 0 18px; } .panel .button { width: 100%; } }
+        @media (max-width: 560px) { .panel .button { width: 100%; } }
     </style>
 @endpush
 
@@ -67,7 +67,7 @@
             @error('organisation')<div class="error" id="organisation-error">{{ $message }}</div>@enderror
 
             <label for="domains">Domains to protect</label>
-            <textarea id="domains" name="domains" required maxlength="2000" placeholder="example.com" autocapitalize="none" spellcheck="false" aria-describedby="domains-hint @error('domains') domains-error @enderror" @error('domains') aria-invalid="true" @enderror>{{ old('domains') }}</textarea>
+            <textarea id="domains" name="domains" required maxlength="2000" placeholder="example.com&#10;mail.example.com" autocapitalize="none" spellcheck="false" aria-describedby="domains-hint @error('domains') domains-error @enderror" @error('domains') aria-invalid="true" @enderror>{{ old('domains') }}</textarea>
             <div class="hint" id="domains-hint">One per line. It's the part after the @ in your email address.</div>
             @error('domains')<div class="error" id="domains-error">{{ $message }}</div>@enderror
 
@@ -83,7 +83,7 @@
                 <div class="turnstile">
                     <div class="cf-turnstile" data-sitekey="{{ config('services.turnstile.site_key') }}" data-action="{{ \App\AccountRequests\Turnstile::ACTION }}" data-theme="auto"></div>
                 </div>
-                @error('turnstile')<div class="error">{{ $message }}</div>@enderror
+                @error('turnstile')<div class="error" role="alert">{{ $message }}</div>@enderror
             @endif
 
             <button class="button" type="submit">Send request</button>
@@ -99,6 +99,7 @@
             <h2>Good to know</h2>
             <p>You'll need access to the DNS settings for your domains, or to someone who has it.</p>
             <p>The free service doesn't include tech support.</p>
+            <p><a href="{{ route('public.privacy') }}">Privacy &amp; how we handle your data</a></p>
         </aside>
         </div>
     </div>

@@ -54,7 +54,10 @@
 </head>
 <body>
 <div class="toolbar">
-    @unless ($shared)<a href="javascript:history.back()">Back</a>@endunless
+    @unless ($shared)
+        <a href="{{ $backUrl ?? url('/app') }}">Back</a>
+        <button type="button" onclick="window.close()">Close</button>
+    @endunless
     <button type="button" class="primary" onclick="window.print()">Print / Save as PDF</button>
 </div>
 <div class="page">

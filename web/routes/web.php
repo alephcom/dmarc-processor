@@ -8,6 +8,8 @@ use App\Http\Controllers\SsoController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PublicSiteController::class, 'home'])->name('public.home');
+Route::get('check', [PublicSiteController::class, 'check'])->name('public.check');
+Route::get('privacy', [PublicSiteController::class, 'privacy'])->name('public.privacy');
 Route::get('request-account', [PublicSiteController::class, 'create'])->name('public.request');
 Route::get('request-account/thanks', [PublicSiteController::class, 'requested'])->name('public.requested');
 Route::post('request-account', [PublicSiteController::class, 'store'])->middleware('throttle:5,10')->name('public.request.store');

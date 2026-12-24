@@ -3,6 +3,8 @@
     $published = $report->policy_published ?? [];
     $muted = 'color: var(--gray-500);';
     $cell = 'padding: 0.5rem 0.75rem; vertical-align: top;';
+    $line = 'color-mix(in oklab, var(--gray-500) 24%, transparent)';
+    $rowLine = 'color-mix(in oklab, var(--gray-500) 14%, transparent)';
 @endphp
 <div style="display: flex; flex-direction: column; gap: 1rem; font-size: 0.875rem;">
     <dl style="display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.25rem 1.5rem; margin: 0;">
@@ -15,7 +17,7 @@
     <div class="fi-ta-ctn" style="overflow-x: auto;">
         <table class="fi-ta-table" style="width: 100%; text-align: left; border-collapse: collapse;">
             <thead>
-                <tr style="border-bottom: 1px solid var(--gray-200);">
+                <tr style="border-bottom: 1px solid {{ $line }};">
                     <th style="{{ $cell }} font-weight: 600;">Source IP</th>
                     <th style="{{ $cell }} font-weight: 600; text-align: right;">Messages</th>
                     <th style="{{ $cell }} font-weight: 600;">Disposition</th>
@@ -26,10 +28,14 @@
             </thead>
             <tbody>
                 @forelse ($records as $rec)
-                    <tr style="border-bottom: 1px solid var(--gray-100);">
+                    <tr style="border-bottom: 1px solid {{ $rowLine }};">
                         <td style="{{ $cell }} font-family: ui-monospace, monospace;">{{ $rec->source_ip }}</td>
                         <td style="{{ $cell }} text-align: right; font-variant-numeric: tabular-nums;">{{ number_format($rec->count) }}</td>
-                        <td style="{{ $cell }}">{{ $rec->disposition }}</td>
+                        <td style="{{ $cell }}">
+                            <x-filament::badge :color="match ($rec->disposition) { 'reject' => 'danger', 'quarantine' => 'warning', default => 'gray' }" style="display: inline-flex;">
+                                {{ ucfirst($rec->disposition) }}
+                            </x-filament::badge>
+                        </td>
                         @foreach ([['dkim_aligned', $rec->dkim_results ?? [], true], ['spf_aligned', $rec->spf_results ?? [], false]] as [$field, $results, $isDkim])
                             <td style="{{ $cell }}">
                                 <x-filament::badge :color="$rec->{$field} ? 'success' : 'danger'" style="display: inline-flex;">

@@ -18,6 +18,8 @@
 
     .dm-soft { font-size: .875rem; text-align: center; color: var(--gray-500); }
     .dark .dm-soft { color: var(--gray-400); }
+    .dm-rate { color: var(--c); }
+    .dark .dm-rate { color: var(--cd); }
 
     #senders { display: block; margin-top: -1.5rem; }
     #senders, #policy-guide { scroll-margin-top: 5.5rem; }

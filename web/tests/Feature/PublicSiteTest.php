@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\AccountRequests\AccountRequestDeclinedMail;
 use App\AccountRequests\NewAccountRequestMail;
+use App\Dns\ArrayResolver;
+use App\Dns\Resolver;
 use App\Filament\Admin\Resources\AccountRequests\Pages\ListAccountRequests;
 use App\Filament\Admin\Resources\AccountRequests\Pages\ViewAccountRequest;
 use App\Models\AccountRequest;
@@ -62,6 +64,8 @@ class PublicSiteTest extends TestCase
     public function test_disabled_by_default(): void
     {
         $this->get('/')->assertRedirect('/app');
+        $this->get('/check')->assertNotFound();
+        $this->get('/privacy')->assertNotFound();
         $this->get('/request-account')->assertNotFound();
         $this->post('/request-account', $this->form())->assertNotFound();
         $this->assertSame(0, AccountRequest::count());
@@ -77,8 +81,78 @@ class PublicSiteTest extends TestCase
             ->assertSee('within 48 hours')
             ->assertSee('up to 10,000 emails a month')
             ->assertSee('include tech support', false)
+            ->assertSee('Aleph Communications Ltd.')
+            ->assertSee('https://github.com/alephcom/dmarc-processor/blob/main/docs/INSTALL.md', false)
             ->assertSee('https://github.com/alephcom/dmarc-processor', false);
-        $this->get('/request-account')->assertOk()->assertSee('Domains to protect');
+        $this->get('/request-account')->assertOk()->assertSee('Domains to protect')->assertSee('aria-current="page"', false);
+    }
+
+    public function test_uses_configured_branding_and_contact(): void
+    {
+        $this->enable();
+        config([
+            'dmarc.brand_name' => 'North Mail Shield',
+            'dmarc.brand_contact' => 'support@north.test',
+        ]);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('North Mail Shield')
+            ->assertSee('support@north.test');
+    }
+
+    public function test_privacy_page_and_noindex_thanks_page(): void
+    {
+        $this->enable();
+        $this->get('/privacy')
+            ->assertOk()
+            ->assertSee('Aleph Communications Ltd.')
+            ->assertSee('395 days');
+
+        $this->get('/request-account/thanks')
+            ->assertOk()
+            ->assertSee('<meta name="robots" content="noindex">', false);
+    }
+
+    public function test_public_domain_check_shows_dmarc_and_spf_without_requiring_our_rua(): void
+    {
+        $this->enable();
+        $dns = (new ArrayResolver)
+            ->set('_dmarc.example.org', 'TXT', ['v=DMARC1; p=quarantine; rua=mailto:dmarc@other.example'])
+            ->set('example.org', 'TXT', ['v=spf1 include:_spf.example.net -all'])
+            ->set('_spf.example.net', 'TXT', ['v=spf1 ip4:192.0.2.0/24 -all']);
+        $this->app->instance(Resolver::class, $dns);
+
+        $this->get('/check?domain=https://EXAMPLE.ORG/')
+            ->assertOk()
+            ->assertSee('example.org')
+            ->assertSee('p=quarantine')
+            ->assertSee('1 of 10')
+            ->assertDontSee('our reporting address is not in the rua tag');
+    }
+
+    public function test_public_domain_check_rejects_invalid_domain(): void
+    {
+        $this->enable();
+        $this->get('/check?domain=not-a-domain')
+            ->assertOk()
+            ->assertSee('Please enter a domain name like example.com.');
+    }
+
+    public function test_normalizes_and_validates_requested_domains(): void
+    {
+        $this->enable();
+        Mail::fake();
+
+        $this->post('/request-account', $this->form(['domains' => "not a domain"]))
+            ->assertSessionHasErrors('domains');
+        $this->assertSame(0, AccountRequest::count());
+
+        $this->post('/request-account', $this->form([
+            'domains' => "https://EXAMPLE.ORG/\nuser@Example.Net\nexample.org",
+        ]))->assertRedirect('/request-account/thanks');
+
+        $this->assertSame("example.org\nexample.net", AccountRequest::sole()->domains);
     }
 
     public function test_login_links_to_account_requests_only_when_the_public_site_is_on(): void
