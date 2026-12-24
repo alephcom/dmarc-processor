@@ -168,9 +168,9 @@ docker compose up -d
 
 ### Using your own name
 
-The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected. The installer then also sets `WWW_HOST=www.example.ca`, which redirects to the bare domain; give it an A/AAAA record pointing at the server.
+The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected. The installer then also sets `WWW_HOST=www.example.ca`, which redirects to the bare domain; give it an A/AAAA record pointing at the server. To redirect a different name, set `WWW_HOST` yourself; the installer keeps it.
 
-Choose the name before you go live if you can. On a running install, changing it also changes the prefix of the sessions and queues in Redis: everyone has to sign in again, and jobs still waiting in the queue are not run. Check that Horizon shows an empty queue first.
+To rename a running install, use `sudo ./install.sh --reconfigure`. Laravel names its queues, cache and sessions after `APP_NAME`, so the installer first pins the old names (`REDIS_PREFIX`, `CACHE_PREFIX`, `HORIZON_PREFIX`, `SESSION_COOKIE`): queued reports are still processed and nobody is signed out. If you only edit `APP_NAME` in `.env`, or the installer warns that it can't convert the old name, everyone has to sign in again and jobs still waiting are not run.
 
 ## 8. Next
 

@@ -23,8 +23,8 @@ class NextSteps extends Widget
     /** Rows shown; the rest are counted. */
     public const SHOWN = 5;
 
-    /** The policy check runs several queries per domain, so very large workspaces check only this many. */
-    private const POLICY_CHECKS = 25;
+    /** The policy check runs several queries per domain, so very large workspaces check only this many and say so. */
+    public const POLICY_CHECKS = 25;
 
     protected static ?int $sort = 2;
 
@@ -52,6 +52,7 @@ class NextSteps extends Widget
         $steps = [];
 
         $alerts = Alert::query()->open()->where('tenant_id', $tenantId)
+            ->whereDoesntHave('domain', fn (Builder $q) => $q->where('status', Domain::STATUS_PAUSED))
             ->whereIn('severity', [Severity::CRITICAL, Severity::WARNING])->latest('opened_at')->get()
             ->sortByDesc(fn (Alert $a) => Severity::ORDER[$a->severity] ?? 0);
         foreach ($alerts as $a) {
@@ -85,10 +86,8 @@ class NextSteps extends Widget
         }
 
         $advisor = app(PolicyAdvisor::class);
-        // Below target and old enough that the advisor could say "ready".
-        $candidates = $live->filter(fn (Domain $d) => $d->first_report_at?->lte(now()->subDays(14))
-            && ($d->current_policy !== $d->target_policy || ($d->current_pct ?? 100) < 100))->take(self::POLICY_CHECKS);
-        foreach ($candidates as $d) {
+        $candidates = $live->filter(fn (Domain $d) => $advisor->waitedLongEnough($d));
+        foreach ($candidates->take(self::POLICY_CHECKS) as $d) {
             $advice = $advisor->advise($d);
             if ($advice->status === 'ready') {
                 $steps[] = [
@@ -97,6 +96,16 @@ class NextSteps extends Widget
                     'action' => 'See the record', 'url' => DomainResource::getUrl('view', ['record' => $d]).'#policy-guide',
                 ];
             }
+        }
+
+        $unchecked = $candidates->count() - self::POLICY_CHECKS;
+        if ($unchecked > 0) {
+            $steps[] = [
+                'icon' => 'heroicon-o-shield-check', 'color' => 'gray',
+                'title' => 'Check the policy guide on '.$unchecked.' more '.str('domain')->plural($unchecked),
+                'text' => 'They may be ready for a stricter policy. This list only checks the first '.self::POLICY_CHECKS.' domains.',
+                'action' => 'View domains', 'url' => DomainResource::getUrl('index'),
+            ];
         }
 
         return $steps;

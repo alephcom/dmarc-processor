@@ -301,5 +301,35 @@ class DashboardTest extends TestCase
         Livewire::test(NextSteps::class)
             ->assertSee('acme.test: ready to move to p=quarantine (25%)')
             ->assertDontSee('Review ');
+
+        // An enforcing policy counts from when it was published, even if reports only started recently.
+        $this->domain->forceFill(['first_report_at' => now()->subDays(3), 'policy_changed_at' => now()->subDays(20), 'current_policy' => 'quarantine', 'current_pct' => 25])->save();
+        Livewire::test(NextSteps::class)->assertSee('acme.test: ready to move to p=quarantine (50%)');
+    }
+
+    public function test_next_steps_leaves_out_alerts_for_paused_domains(): void
+    {
+        $this->domain->forceFill(['first_report_at' => now(), 'dns_verified_at' => now()])->save();
+        $paused = Domain::factory()->for($this->tenant)->create(['status' => Domain::STATUS_PAUSED]);
+        foreach (['Paused alert' => $paused->id, 'Active alert' => $this->domain->id, 'General alert' => null] as $title => $domainId) {
+            Alert::create([
+                'tenant_id' => $this->tenant->id, 'domain_id' => $domainId, 'type' => 'failure_spike', 'severity' => 'critical',
+                'dedupe_key' => $title, 'title' => $title, 'body' => 'x', 'opened_at' => now(), 'last_seen_at' => now(),
+            ]);
+        }
+        $this->actAs(User::ROLE_ADMIN);
+
+        Livewire::test(NextSteps::class)->assertSee('Active alert')->assertSee('General alert')->assertDontSee('Paused alert');
+    }
+
+    public function test_next_steps_admits_when_domains_were_not_checked(): void
+    {
+        Domain::factory()->for($this->tenant)->count(NextSteps::POLICY_CHECKS + 2)
+            ->create(['first_report_at' => now()->subDays(40), 'dns_verified_at' => now()->subDays(41), 'current_policy' => 'none']);
+        $this->actAs(User::ROLE_ADMIN);
+
+        Livewire::test(NextSteps::class)
+            ->assertSee('Check the policy guide on 2 more domains')
+            ->assertDontSee('Nothing needs your attention');
     }
 }

@@ -130,7 +130,8 @@ valid_email()    { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]
 # ---------------------------------------------------------------- .env handling
 
 # Values are written single-quoted so "$" and "#" are taken literally by both Docker Compose
-# and Laravel. A single quote can't be represented that way, so it's rejected.
+# and Laravel. A single quote can't be represented that way: such a value (e.g. O'Reilly) is
+# double-quoted instead, and rejected if it also holds a character that is special there.
 env_get() {
   [[ -f "$ENV_FILE" ]] || return 0
   local line
@@ -142,19 +143,39 @@ env_get() {
 }
 
 env_set() {
-  local key="$1" value="$2" tmp
-  [[ "$value" == *"'"* ]] && die "The value for ${key} contains a single quote ('), which can't be stored safely. Please choose another."
+  local key="$1" value="$2" tmp quoted
+  quoted="'${value}'"
+  if [[ "$value" == *"'"* ]]; then
+    [[ "$value" == *[\"\\\$\`]* ]] && die "The value for ${key} combines a single quote (') with \", \\, \$ or \`, which can't be stored safely. Please choose another."
+    quoted="\"${value}\""
+  fi
   [[ "$value" == *$'\n'* ]] && die "The value for ${key} contains a line break."
   tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
   if grep -qE "^${key}=" "$ENV_FILE"; then
     # Pass the value via the environment: awk -v would interpret backslashes in passwords.
-    K="$key" V="'${value}'" awk 'BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] } index($0, k "=") == 1 { print k "=" v; next } { print }' "$ENV_FILE" > "$tmp"
+    K="$key" V="$quoted" awk 'BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] } index($0, k "=") == 1 { print k "=" v; next } { print }' "$ENV_FILE" > "$tmp"
   else
     cat "$ENV_FILE" > "$tmp"
-    printf "%s='%s'\n" "$key" "$value" >> "$tmp"
+    printf '%s=%s\n' "$key" "$quoted" >> "$tmp"
   fi
   cat "$tmp" > "$ENV_FILE"
   rm -f "$tmp"
+}
+
+# Laravel derives the Redis, cache, Horizon and session cookie names from APP_NAME. Before a rename,
+# pin them to what the old name gave, so queued jobs still run and people stay signed in.
+# Fails when the old name can't be converted here the way Laravel does it (e.g. accented letters).
+pin_name_prefixes() {
+  local LC_ALL=C old="$1" dash under
+  [[ "$old" =~ ^[A-Za-z0-9\ ._\'-]+$ ]] || return 1
+  old="${old,,}"
+  dash="$(printf '%s' "$old" | tr '_' '-' | sed -E 's/[^a-z0-9 -]//g; s/[ -]+/-/g; s/^-|-$//g')"
+  under="$(printf '%s' "$old" | tr -- '-' '_' | sed -E 's/[^a-z0-9 _]//g; s/[ _]+/_/g; s/^_|_$//g')"
+  [[ -n "$dash" ]] || return 1
+  [[ -n "$(env_get REDIS_PREFIX)" ]]   || env_set REDIS_PREFIX "${dash}-database-"
+  [[ -n "$(env_get CACHE_PREFIX)" ]]   || env_set CACHE_PREFIX "${dash}-cache-"
+  [[ -n "$(env_get HORIZON_PREFIX)" ]] || env_set HORIZON_PREFIX "${under}_horizon:"
+  [[ -n "$(env_get SESSION_COOKIE)" ]] || env_set SESSION_COOKIE "${dash}-session"
 }
 
 random_hex() { openssl rand -hex "$1"; }
@@ -270,9 +291,9 @@ configure() {
     fi
   done
 
-  local old_name; old_name="$(env_get APP_NAME)"
+  local old_name old_host; old_name="$(env_get APP_NAME)"; old_host="$(env_get APP_HOST)"
   ask APP_NAME "Site name (shown on every page and email)" "DMARC Monitor"
-  if [[ $fresh -eq 0 && "$APP_NAME" != "$old_name" ]]; then
+  if [[ $fresh -eq 0 && "$APP_NAME" != "$old_name" ]] && ! pin_name_prefixes "$old_name"; then
     warn "Changing the site name signs everyone out, and background jobs still queued are not run (docs/INSTALL.md §7)."
   fi
 
@@ -286,12 +307,13 @@ configure() {
   done
   # Suggest names next to the web UI: dmarc.example.com -> example.com, but example.com stays as it is.
   local base="${APP_HOST#*.}"
-  if [[ "$base" != *.* ]]; then
+  # Drop a www name left over from another APP_HOST; keep any other name the operator chose.
+  [[ "$APP_HOST" != "$old_host" && "$WWW_HOST" == "www.${old_host}" ]] && WWW_HOST=''
+  if [[ "$base" != *.* || "$base" =~ ^(ac|co|com|edu|gc|gov|net|org)\.[a-zA-Z]{2}$ ]]; then
     base="$APP_HOST"
-    WWW_HOST="www.${APP_HOST}"   # on a bare domain people also type www; redirect it
-  elif [[ "$WWW_HOST" != "www.${APP_HOST}" ]]; then
-    WWW_HOST=''                  # left over from another APP_HOST
+    WWW_HOST="${WWW_HOST:-www.${APP_HOST}}"   # on a bare domain people also type www; redirect it
   fi
+  [[ -z "$WWW_HOST" ]] || valid_hostname "$WWW_HOST" || die "WWW_HOST is not a valid hostname."
   while true; do
     ask REPORTS_DOMAIN "Domain that receives reports" "reports.${base}"
     valid_hostname "$REPORTS_DOMAIN" && break
@@ -304,6 +326,12 @@ configure() {
     warn "That doesn't look like a hostname."; MX_HOSTNAME=''
     [[ $INTERACTIVE -eq 0 ]] && die "MX_HOSTNAME is not a valid hostname."
   done
+  # Caddy refuses to start when one name is configured twice.
+  [[ "${APP_HOST,,}" != "${MX_HOSTNAME,,}" ]] || die "The web UI and the mail server need different hostnames."
+  if [[ -n "$WWW_HOST" && ( "${WWW_HOST,,}" == "${MX_HOSTNAME,,}" || "${WWW_HOST,,}" == "${APP_HOST,,}" ) ]]; then
+    warn "${WWW_HOST} is already in use, so it won't redirect to ${APP_HOST}."
+    WWW_HOST=''
+  fi
   while true; do
     ask ACME_EMAIL "Email for Let's Encrypt certificate notices"
     valid_email "$ACME_EMAIL" && break

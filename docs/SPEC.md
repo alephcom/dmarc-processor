@@ -225,7 +225,7 @@ Charts show messages passing vs failing DMARC as stacked bars (daily; weekly for
   - Open alerts (count per domain)
 - **Tenant overview:** domains, overall pass rate, alerts
   - Until a domain has received its first report, a getting-started panel replaces the empty widgets: "Add your first domain" (button for owners/admins), or "Waiting for the first reports" with a link to finish setup for a domain whose DMARC record isn't live yet
-  - **What to do next** (once reports arrive): up to 5 items, most urgent first, each linking to where it is fixed: open warning/critical alerts, domains whose DMARC record isn't live, domains with failing senders nobody has classified, and domains ready for the next policy step. Paused domains are left out. Says so when nothing needs attention.
+  - **What to do next** (once reports arrive): up to 5 items, most urgent first, each linking to where it is fixed: open warning/critical alerts, domains whose DMARC record isn't live, domains with failing senders nobody has classified, and domains ready for the next policy step. Paused domains and their alerts are left out. In very large workspaces only the first 25 domains due for a policy step are checked, and an item says how many weren't. Says so when nothing needs attention.
 - **Stat cards** (tenant and MSP): message volume and DMARC pass rate show a 30-day daily sparkline and the change against the prior 30 days (volume in %, pass rate in percentage points)
 - **Domain detail**
   - Volume and pass-rate time series (7/30/90/365 days)
@@ -336,7 +336,8 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
 
 ### Public site and account requests
 - Look: public and invitation pages share `partials/site-tokens.blade.php` (colours, type, form controls; light and dark). The panels add `filament/panel-theme.blade.php` on top of Filament's prebuilt CSS. Both are inline: there is no front-end build step. When the public site is on, the tenant sign-in page links to `/request-account`.
-- `WWW_HOST` (optional; set by the installer when `APP_HOST` is a bare domain) is redirected to `APP_HOST` by Caddy with a permanent redirect that keeps the path.
+- `WWW_HOST` (optional; set by the installer when `APP_HOST` is a bare domain) is redirected to `APP_HOST` by Caddy with a permanent redirect that keeps the path. It must differ from `APP_HOST` and `MX_HOSTNAME`; the installer checks this.
+- When the site is renamed, the installer pins `REDIS_PREFIX`, `CACHE_PREFIX`, `HORIZON_PREFIX` and `SESSION_COOKIE` to the values the old `APP_NAME` gave, so queued jobs and sessions survive.
 - Off unless `PUBLIC_SITE_ENABLED=true`; otherwise `/` redirects to `/app` and the request pages return 404.
 - `/`: public page (no sign-in) with a script-free demo of what each DMARC policy does to real and fake mail, and common questions, explaining that email security basics should be easy and free, what the service does, how to request an account, the free hosting limit (`PUBLIC_SITE_FREE_MONTHLY_EMAILS`, default 10,000 emails a month) and a link to the GitHub repository (`PUBLIC_SITE_REPO_URL`) for anyone sending more who should self-host. It states that the free service doesn't include tech support.
 - `/request-account`: name, email, organization, domains, optional message, and a required confirmation that the domains send no more than the free limit. Promises review within `PUBLIC_SITE_REVIEW_HOURS` (default 48).

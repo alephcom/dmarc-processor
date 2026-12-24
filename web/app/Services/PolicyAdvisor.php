@@ -43,13 +43,7 @@ class PolicyAdvisor
         $window = DomainStats::from(self::WINDOW_DAYS);
 
         // Time at the current step.
-        $required = match (true) {
-            $current[0] === 'none' => 30,
-            $next[0] === 'reject' => 30,
-            default => 14,
-        };
-        $since = $current[0] === 'none' ? $domain->first_report_at : ($domain->policy_changed_at ?? $domain->first_report_at);
-        $days = $since ? (int) $since->diffInDays(now()) : 0;
+        [$days, $required] = $this->timeAtStep($domain, $current, $next);
         $timeOk = $days >= $required;
         $checks[] = [$timeOk, $current[0] === 'none'
             ? ($timeOk ? "{$days} days of reports collected (30 needed)" : "{$days} of 30 days of reports collected")
@@ -104,6 +98,28 @@ class PolicyAdvisor
                 ? 'All your legitimate mail is passing. Publishing this record tells receivers to refuse mail that fails DMARC.'
                 : 'All your legitimate mail is passing. Publishing this record sends '.($next[1] < 100 ? "{$next[1]}% of " : '').'mail that fails DMARC to spam.',
             $checks, $record);
+    }
+
+    /** Whether a next step exists and enough time has passed for it. Needs no queries, unlike {@see advise()}. */
+    public function waitedLongEnough(Domain $domain): bool
+    {
+        $current = [$domain->current_policy ?? 'none', (int) ($domain->current_pct ?? 100)];
+        $next = $domain->dns_verified_at ? $this->nextStep($current, $domain->target_policy) : null;
+        if ($next === null) {
+            return false;
+        }
+        [$days, $required] = $this->timeAtStep($domain, $current, $next);
+
+        return $days >= $required;
+    }
+
+    /** @return array{0: int, 1: int} days at the current step, days needed */
+    private function timeAtStep(Domain $domain, array $current, array $next): array
+    {
+        $required = $current[0] === 'none' || $next[0] === 'reject' ? 30 : 14;
+        $since = $current[0] === 'none' ? $domain->first_report_at : ($domain->policy_changed_at ?? $domain->first_report_at);
+
+        return [$since ? (int) $since->diffInDays(now()) : 0, $required];
     }
 
     /** @return array{0: string, 1: int}|null */
