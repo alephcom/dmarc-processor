@@ -65,7 +65,8 @@ class SecurityHardeningTest extends TestCase
         $this->actingAs($user)->get(route('reports.domain', $this->domain))->assertForbidden();
         $this->actingAs($user)->get(route('reports.tenant', $this->tenant))->assertForbidden();
 
-        $this->actingAs($user)->withSession(['auth_via_sso' => 'google'])->get(route('reports.domain', $this->domain))->assertOk();
+        $this->tenant->update(['sso_domains' => ['example.com']]);
+        $this->actingAs($user)->withSession(['auth_via_sso_tenants' => [$this->tenant->id]])->get(route('reports.domain', $this->domain))->assertOk();
 
         $user->saveAppAuthenticationSecret('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');
         $this->actingAs($user)->withSession([])->get(route('reports.domain', $this->domain))->assertOk();

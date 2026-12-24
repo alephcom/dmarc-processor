@@ -271,7 +271,7 @@ Charts show messages passing vs failing DMARC as stacked bars (daily; weekly for
   - Headers: `X-Dmarc-Event`, `X-Dmarc-Timestamp`, `X-Dmarc-Signature: sha256=HMAC-SHA256(secret, timestamp + "." + body)`
   - SSRF protection: HTTPS only, no credentials in the URL, every resolved address must be public (private, loopback, link-local, CGNAT, metadata, mapped forms all rejected), the connection is pinned to the checked IP, redirects are not followed. Checked when saved and again at send time.
   - Retries with backoff (30s → 30 min, 5 attempts); the last error is shown on the channel
-- Channels filter by minimum severity and alert type, and have a "Send test" action. MSP channels (`tenant_id` NULL) receive alerts from every tenant.
+- Channels filter by minimum severity and alert type, and have a "Send test" action (3 a minute per channel, 20 an hour per tenant). MSP channels (`tenant_id` NULL) receive alerts from every tenant.
 
 ### Digests
 - Weekly (Mondays, default) or monthly (1st) email per tenant to owners/admins; tenants choose in Settings → Alerts & summaries
@@ -310,6 +310,7 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
   - Rules (enforced in `TeamService`): nobody changes their own role or removes themselves; only owners grant or touch the owner role; a tenant always keeps at least one owner
 - **Team page** (Settings → Team): members with role and 2FA status, change role, remove, invite; pending invitations with revoke. MSP admins get the same table on each tenant (Members tab).
 - **Invitations**
+  - Rate limits: 20 an hour and 50 a day per tenant, 5 a day to one address (MSP admins exempt)
   - Emailed link with a random 48-character token; only its SHA-256 hash is stored. Single use, expires after 7 days; re-inviting the same address replaces the old link.
   - The signed-in account's email must match the invited address.
   - New users choose a name and password (min 12 characters); their email counts as verified. Existing users sign in first and return to the invitation; a guest cannot set a password for an existing account.
@@ -320,12 +321,14 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
   - The session ID is regenerated on each switch, and the session password hash is updated so the session-integrity middleware doesn't log the admin out.
 - **Users (Admin → Users):** edit name/email, toggle super-admin (not on yourself), reset a lost authenticator, delete (not yourself). People join via invitations; super-admins via `dmarc:make-super-admin`.
 - **Passwords:** at least 12 characters everywhere (invitations, profile, reset). "Forgot password?" on both sign-in pages sends a reset link only to users who can use that panel (customers get no `/admin` link); resets are audited.
-- **2FA:** TOTP (Filament's built-in), enforceable per tenant and mandatory for super-admins on *every* surface that honours super-admin rights: `/admin`, the tenant panel (super-admins without TOTP are sent to set it up), printable reports and Horizon. Report pages also apply the tenant's "require 2FA" setting (SSO sessions exempt).
+- **2FA:** TOTP (Filament's built-in), enforceable per tenant and mandatory for super-admins on *every* surface that honours super-admin rights: `/admin`, the tenant panel (super-admins without TOTP are sent to set it up), printable reports and Horizon. Report pages also apply the tenant's "require 2FA" setting (SSO exempts only the tenants that accept the identity).
 - **SSO:** Microsoft Entra ID and Google via Socialite, tenant panel only (super-admins are refused and must use password + TOTP)
   - Configured per tenant by MSP admins: email domains, allowed Entra directory (tenant) IDs, role for new users (viewer/admin)
   - Accepted only when the IdP proves the organisation: Google requires `email_verified` and a Workspace `hd` equal to the email domain; Microsoft requires the `tid` from the signature-validated ID token to be allow-listed (the unverified Entra `mail` attribute is never used; the UPN is)
   - Identity is matched by provider subject ID first, then linked to an existing account by email; otherwise a user is created just-in-time. An account linked to one identity is never re-linked to another.
-  - SSO sessions satisfy a tenant's "require 2FA" setting (the IdP does the second factor)
+  - SSO satisfies a tenant's "require 2FA" setting (the IdP does the second factor) only for tenants that accept that identity; other memberships still need TOTP
+  - A user who has set up TOTP is asked for a code (or recovery code, 5 tries a minute) after the IdP, before being signed in
+  - Every SSO sign-in, linked accounts included, needs a tenant that currently accepts the identity. People removed from a tenant (or deleted) are remembered in `sso_exclusions` (by email and provider subject ID, so a renamed account still matches) and not added again until they join some other way, e.g. a new invitation
   - Buttons appear only for providers with credentials configured
 
 ### Public site and account requests
