@@ -43,7 +43,7 @@ class AppServiceProvider extends ServiceProvider
         // One password rule for invitations, profile changes and password resets.
         Password::defaults(fn () => Password::min(12));
 
-        // Emails carry text from outside (account requests, organisation names, report data): escape
+        // Emails carry text from outside (account requests, organization names, report data): escape
         // Markdown link syntax in every {{ }} so it can't turn into a clickable link.
         Markdown::withSecuredEncoding();
 

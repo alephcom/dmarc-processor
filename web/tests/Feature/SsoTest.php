@@ -9,7 +9,9 @@ use App\Models\User;
 use App\Sso\SsoIdentity;
 use App\Sso\SsoLogin;
 use App\Sso\SsoRejected;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
 use Mockery;
@@ -136,7 +138,118 @@ class SsoTest extends TestCase
     {
         $this->tenant->update(['require_mfa' => true]);
         $user = app(SsoLogin::class)->resolve($this->google());
-        $this->actingAs($user)->withSession(['auth_via_sso' => 'google'])->get('/app/acme')->assertOk();
+        $this->actingAs($user)->withSession([SsoLogin::SESSION_TENANTS => [$this->tenant->id]])->get('/app/acme')->assertOk();
         $this->actingAs($user)->withSession([])->flushSession()->get('/app/acme')->assertRedirect();
+    }
+
+    private function fakeGoogle(string $email = 'pat@acme.com'): void
+    {
+        config(['services.google.client_id' => 'cid', 'services.google.client_secret' => 'secret']);
+        $su = (new SocialiteUser)->setRaw(['email_verified' => true, 'hd' => 'acme.com'])->map(['id' => 'g-123', 'email' => $email, 'name' => 'Pat']);
+        $driver = Mockery::mock();
+        $driver->shouldReceive('user')->andReturn($su);
+        Socialite::shouldReceive('driver')->with('google')->andReturn($driver);
+    }
+
+    private function enrolled(): User
+    {
+        $user = app(SsoLogin::class)->resolve($this->google());
+        $user->saveAppAuthenticationSecret(AppAuthentication::make()->generateSecret());
+        AppAuthentication::make()->saveRecoveryCodes($user, ['aaaaaaaaaa-bbbbbbbbbb']);
+
+        return $user;
+    }
+
+    public function test_sso_asks_for_totp_when_the_user_has_it(): void
+    {
+        $user = $this->enrolled();
+        $this->fakeGoogle();
+
+        $this->get('/auth/sso/google/callback')->assertRedirect('/auth/sso/verify');
+        $this->assertGuest();
+        $this->get('/auth/sso/verify')->assertOk()->assertSee('authenticator');
+        $this->post('/auth/sso/verify', ['code' => 'nope'])->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        $this->post('/auth/sso/verify', ['code' => AppAuthentication::make()->getCurrentCode($user)])->assertRedirect('/app');
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame([$this->tenant->id], session(SsoLogin::SESSION_TENANTS));
+    }
+
+    public function test_sso_totp_step_accepts_a_recovery_code_and_is_rate_limited(): void
+    {
+        $user = $this->enrolled();
+        $this->fakeGoogle();
+
+        $this->get('/auth/sso/google/callback');
+        $this->post('/auth/sso/verify', ['code' => 'aaaaaaaaaa-bbbbbbbbbb'])->assertRedirect('/app');
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame([], $user->fresh()->getAppAuthenticationRecoveryCodes());
+
+        Auth::logout();
+        $this->get('/auth/sso/google/callback');
+        foreach (range(1, 5) as $i) {
+            $this->post('/auth/sso/verify', ['code' => 'wrong']);
+        }
+        $this->post('/auth/sso/verify', ['code' => AppAuthentication::make()->getCurrentCode($user)])->assertSessionHasErrors('code');
+        $this->assertGuest();
+    }
+
+    public function test_totp_step_needs_a_pending_sign_in(): void
+    {
+        $this->get('/auth/sso/verify')->assertRedirect('/app/login');
+        $this->post('/auth/sso/verify', ['code' => '123456'])->assertRedirect('/app/login');
+        $this->assertGuest();
+    }
+
+    public function test_sso_is_the_second_factor_only_for_tenants_that_accept_the_identity(): void
+    {
+        $other = Tenant::factory()->create(['slug' => 'globex', 'require_mfa' => true]);
+        $this->tenant->update(['require_mfa' => true]);
+        $user = app(SsoLogin::class)->resolve($this->google());
+        Membership::create(['tenant_id' => $other->id, 'user_id' => $user->id, 'role' => 'viewer']);
+        $this->fakeGoogle();
+
+        $this->get('/auth/sso/google/callback');
+        $this->get('/app/acme')->assertOk();
+        $this->get('/app/globex')->assertRedirect();
+        $this->get('/reports/tenants/'.$other->id)->assertForbidden();
+    }
+
+    public function test_removed_members_are_not_added_again_until_reinvited(): void
+    {
+        $user = app(SsoLogin::class)->resolve($this->google());
+        $other = Tenant::factory()->create(['sso_domains' => ['acme.com']]);
+        Membership::where('user_id', $user->id)->where('tenant_id', $this->tenant->id)->first()->delete();
+
+        // Still accepted by the other tenant, but not put back into the one that removed them.
+        app(SsoLogin::class)->resolve($this->google());
+        $this->assertSame([$other->id], Membership::where('user_id', $user->id)->pluck('tenant_id')->all());
+
+        Membership::where('user_id', $user->id)->first()->delete();
+        $this->assertThrows(fn () => app(SsoLogin::class)->resolve($this->google()), SsoRejected::class);
+
+        // Adding them again (as accepting an invitation does) lifts the block.
+        Membership::create(['tenant_id' => $this->tenant->id, 'user_id' => $user->id, 'role' => 'viewer']);
+        $this->assertTrue($user->is(app(SsoLogin::class)->resolve($this->google())));
+    }
+
+    public function test_deleted_users_are_not_recreated(): void
+    {
+        app(SsoLogin::class)->resolve($this->google())->delete();
+        $this->assertThrows(fn () => app(SsoLogin::class)->resolve($this->google()), SsoRejected::class);
+        // Same account at the provider under a new address is still the same person.
+        $this->assertThrows(fn () => app(SsoLogin::class)->resolve($this->google('renamed@acme.com')), SsoRejected::class);
+        $this->assertSame(0, User::count());
+
+        // Someone else at the organization is unaffected.
+        $this->assertSame('sam@acme.com', app(SsoLogin::class)->resolve($this->google('sam@acme.com', sub: 'g-456'))->email);
+    }
+
+    public function test_linked_users_cannot_sign_in_once_sso_is_turned_off(): void
+    {
+        app(SsoLogin::class)->resolve($this->google());
+        $this->tenant->update(['sso_domains' => null]);
+        $this->assertThrows(fn () => app(SsoLogin::class)->resolve($this->google()), SsoRejected::class, 'no longer');
     }
 }

@@ -6,6 +6,8 @@ use App\Audit\Audit;
 use App\Models\Membership;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Contracts\Session\Session;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -21,10 +23,30 @@ use Illuminate\Support\Str;
  * Email addresses alone are never trusted: Entra's "mail" attribute is not verified, and
  * consumer Google accounts can use any domain.
  *
+ * The same rules apply on every sign-in, including for accounts already linked: turning SSO off
+ * for a tenant stops it, and someone removed from a tenant isn't added again.
+ *
  * Super-admins can't use SSO: they must sign in with a password and two-factor code.
  */
 class SsoLogin
 {
+    /** Session key: IDs of the tenants whose identity provider vouched for this sign-in. */
+    public const SESSION_TENANTS = 'auth_via_sso_tenants';
+
+    /** Whether this session's single sign-on counts as the second factor for $tenant. */
+    public static function covers(Session $session, Tenant $tenant): bool
+    {
+        return filled($tenant->sso_domains) && in_array($tenant->id, $session->get(self::SESSION_TENANTS, []), true);
+    }
+
+    /** @return list<int> tenants that accept this identity and that $user belongs to */
+    public function signInTenantIds(User $user, SsoIdentity $id): array
+    {
+        $member = Membership::where('user_id', $user->id)->pluck('tenant_id')->all();
+
+        return $this->acceptingTenants($id)->pluck('id')->intersect($member)->values()->all();
+    }
+
     public function resolve(SsoIdentity $id): User
     {
         $email = strtolower(trim($id->email));
@@ -33,15 +55,20 @@ class SsoLogin
         }
 
         $linked = User::where('sso_provider', $id->provider)->where('sso_id', $id->id)->first();
-        $tenants = $this->acceptingTenants($id);
+        $accepting = $this->acceptingTenants($id);
 
         if ($linked) {
             $this->assertNotSuperAdmin($linked);
+            $tenants = $this->open($accepting, $linked, $id, $email);
+            if ($tenants->isEmpty()) {
+                throw new SsoRejected('Single sign-on is no longer available for your account. Use your password, or "Forgot password?" to set one.');
+            }
             $this->addMemberships($linked, $tenants);
 
             return $linked;
         }
 
+        $tenants = $this->open($accepting, User::where('email', $email)->first(), $id, $email);
         if ($tenants->isEmpty()) {
             throw new SsoRejected('Single sign-on isn\'t set up for your organization. Sign in with your password, or ask your administrator for an invitation.');
         }
@@ -87,6 +114,24 @@ class SsoLogin
                 default => false,
             };
         })->values();
+    }
+
+    /**
+     * Drops tenants the person was removed from (unless they have since been added back).
+     *
+     * @param  Collection<int, Tenant>  $tenants
+     * @return Collection<int, Tenant>
+     */
+    private function open(Collection $tenants, ?User $user, SsoIdentity $id, string $email): Collection
+    {
+        // By subject as well as address: the address can change at the provider after a user is deleted here.
+        $excluded = DB::table('sso_exclusions')
+            ->whereIn('email', array_filter([$email, strtolower($user?->email ?? '')]))
+            ->orWhere(fn (Builder $q) => $q->where('sso_provider', $id->provider)->where('sso_id', $id->id))
+            ->pluck('tenant_id')->all();
+        $member = $user ? Membership::where('user_id', $user->id)->pluck('tenant_id')->all() : [];
+
+        return $tenants->filter(fn (Tenant $t) => in_array($t->id, $member) || ! in_array($t->id, $excluded))->values();
     }
 
     /** @param Collection<int, Tenant> $tenants */
