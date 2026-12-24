@@ -24,7 +24,7 @@
 <section class="privacy">
     <div class="wrap">
         <h1>Privacy &amp; data</h1>
-        <p class="intro">This hosted instance of {{ $brand }} is operated by {{ $operator }}. Here is what we collect, what we don't, and how long we keep it.</p>
+        <p class="intro">This hosted instance of {{ $brand }} is operated by {{ rtrim($operator, '.') }}. Here is what we collect, what we don't, and how long we keep it.</p>
 
         <h2>We never read your email</h2>
         <p>Your email does not pass through this service. DMARC aggregate reports (<code>rua</code>) are XML summaries sent by mailbox providers. They list sending server IP addresses, message counts, and authentication results — not message bodies, subjects, or attachments.</p>

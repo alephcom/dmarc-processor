@@ -105,6 +105,7 @@ class PublicSiteTest extends TestCase
                 ->assertSee('alt="">mailshield.test</a>', false)
                 ->assertSee('Operated by North Hosting Ltd.')
                 ->assertSee('support@north.test')
+                ->assertDontSee('Ltd..')
                 ->assertDontSee('North Reports Inc.')
                 ->assertDontSee('north.test/logo.png');
         }
