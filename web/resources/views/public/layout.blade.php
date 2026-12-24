@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="en">
 @php
-    $brand = config('dmarc.brand_name') ?: config('app.name');
-    $brandLogo = config('dmarc.brand_logo_url') ?: asset('favicon.svg');
-    $operator = config('dmarc.public_site.operator') ?: $brand;
+    $brand = config('app.name'); // the site's name; DMARC_BRAND_* is the operating company, used on reports;
+    $brandLogo = asset('favicon.svg');
+    $operator = config('dmarc.public_site.operator') ?: (config('dmarc.brand_name') ?: config('app.name'));
     $contact = config('dmarc.brand_contact');
 @endphp
 <head>

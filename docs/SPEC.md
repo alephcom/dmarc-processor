@@ -335,6 +335,7 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
   - Buttons appear only for providers with credentials configured
 
 ### Public site and account requests
+- Name: public pages use `APP_NAME` and the favicon; the company running the site appears only as "Operated by" (`PUBLIC_SITE_OPERATOR`). `DMARC_BRAND_NAME` and `DMARC_BRAND_LOGO_URL` are for reports only.
 - Look: public and invitation pages share `partials/site-tokens.blade.php` (colours, type, form controls; light and dark). The panels add `filament/panel-theme.blade.php` on top of Filament's prebuilt CSS. Both are inline: there is no front-end build step. When the public site is on, the tenant sign-in page links to `/request-account`.
 - `WWW_HOST` (optional, one or more comma-separated names; the installer sets the `www` name when `APP_HOST` is a bare domain and nothing is set) is redirected to `APP_HOST` by Caddy with a permanent redirect that keeps the path. The names must differ from `APP_HOST` and `MX_HOSTNAME`; the installer drops any that don't.
 - When the site is renamed, the installer pins `REDIS_PREFIX`, `CACHE_PREFIX`, `HORIZON_PREFIX` and `SESSION_COOKIE` to the values the old `APP_NAME` gave, so queued jobs and sessions survive.

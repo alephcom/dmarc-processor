@@ -1,6 +1,6 @@
 @extends('public.layout')
 
-@section('title', 'Request received · '.(config('dmarc.brand_name') ?: config('app.name')))
+@section('title', 'Request received · '.config('app.name'))
 
 @push('head')
     <meta name="robots" content="noindex">

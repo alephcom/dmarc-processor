@@ -144,7 +144,7 @@
                 <a class="button" href="{{ route('public.request') }}">Request a free account</a>
                 <a class="button secondary" href="{{ route('public.check') }}">Check your domain</a>
             </div>
-            <p class="terms">Free for up to {{ $limit }} emails a month. Open source. Operated by {{ $operator }}.</p>
+            <p class="terms">Free for up to {{ $limit }} emails a month. Open source. Operated by {{ rtrim($operator, '.') }}.</p>
         </div>
         <div class="senders" role="group" aria-label="Example list of senders using a domain">
             <header><span>Who sends as your domain</span><small>Example, last 30 days</small></header>
@@ -324,7 +324,7 @@
             </details>
             <details>
                 <summary>Who runs this hosted service?</summary>
-                <p>It's operated by {{ $operator }}. You can read what data we keep on our <a href="{{ route('public.privacy') }}">privacy page</a>.</p>
+                <p>It's operated by {{ rtrim($operator, '.') }}. You can read what data we keep on our <a href="{{ route('public.privacy') }}">privacy page</a>.</p>
             </details>
         </div>
     </div>

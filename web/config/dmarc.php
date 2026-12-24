@@ -28,7 +28,8 @@ return [
     // The web UI is published through Cloudflare Tunnel, so its DNS record doesn't point at this server.
     'cloudflare_tunnel' => (bool) env('CLOUDFLARE_TUNNEL', false),
 
-    // Branding on printable reports and emails (MSP branding; tenants don't customize).
+    // Company branding on printable reports (MSP branding; tenants don't customize). The site itself,
+    // including the public pages and emails, is named after APP_NAME.
     'brand_name' => env('DMARC_BRAND_NAME', env('APP_NAME', 'DMARC Monitor')),
     'brand_logo_url' => env('DMARC_BRAND_LOGO_URL'), // https URL or /path under public/
     'brand_contact' => env('DMARC_BRAND_CONTACT'),   // e.g. "support@example-msp.com · 0123 456 789"

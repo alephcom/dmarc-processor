@@ -1,7 +1,7 @@
 @extends('public.layout')
 
 @php
-    $brand = config('dmarc.brand_name') ?: config('app.name');
+    $brand = config('app.name');
     $installUrl = rtrim(config('dmarc.public_site.repo_url'), '/').'/blob/main/docs/INSTALL.md';
     $policy = $dmarc?->parsed['policy'] ?? null;
     $statusLabel = function (string $status): array {
