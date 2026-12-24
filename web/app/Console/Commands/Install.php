@@ -73,7 +73,9 @@ class Install extends Command
                 $this->check($auth, 'Report authorization', '*._report._dmarc.'.$reports,
                     "Publish: *._report._dmarc.{$reports}. TXT \"v=DMARC1\" (lets mailbox providers send reports for every customer domain)");
                 if ($appHost !== '' && ! in_array($appHost, ['localhost', '127.0.0.1'], true)) {
-                    $this->check($dns->hasAddress($appHost), 'Web UI address', $appHost, "Publish an A (and AAAA) record for {$appHost} pointing at this server");
+                    $this->check($dns->hasAddress($appHost), 'Web UI address', $appHost, config('dmarc.cloudflare_tunnel')
+                        ? "Add {$appHost} as a public hostname of your Cloudflare Tunnel, with the service http://caddy:8081"
+                        : "Publish an A (and AAAA) record for {$appHost} pointing at this server");
                 }
             } catch (DnsLookupException $e) {
                 $this->check(false, 'DNS', $e->getMessage(), 'Check this server can resolve public DNS', warnOnly: true);
@@ -109,7 +111,7 @@ class Install extends Command
         $this->line("  {$reports}.                    MX   10 {$mx}.");
         $this->line("  {$mx}.                         A    <this server's IPv4>");
         $this->line("  *._report._dmarc.{$reports}.   TXT  \"v=DMARC1\"");
-        if ($appHost) {
+        if ($appHost && ! config('dmarc.cloudflare_tunnel')) {
             $this->line("  {$appHost}.                    A    <this server's IPv4>");
         }
         $this->line('');
