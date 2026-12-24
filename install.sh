@@ -179,6 +179,17 @@ pin_name_prefixes() {
   [[ -n "$(env_get SESSION_COOKIE)" ]] || env_set SESSION_COOKIE "${dash}-session"
 }
 
+# clean_hosts "a, b c" [exclude...]: lower case, no repeats, without the excluded names, as "a, b, c".
+clean_hosts() {
+  local list="${1,,}" name seen=' ' out=''; shift
+  for name in "$@"; do seen+="${name,,} "; done
+  for name in ${list//,/ }; do
+    [[ "$seen" == *" $name "* ]] && continue
+    seen+="$name "; out+="${out:+, }${name}"
+  done
+  printf '%s' "$out"
+}
+
 uses_tunnel() { [[ "$(env_get CLOUDFLARE_TUNNEL)" == true ]]; }
 
 # COMPOSE_FILE in .env makes every "docker compose" command include the tunnel; other files listed there are kept.
@@ -328,13 +339,16 @@ configure() {
   done
   # Suggest names next to the web UI: dmarc.example.com -> example.com, but example.com stays as it is.
   local base="${APP_HOST#*.}"
-  # Drop a www name left over from another APP_HOST; keep any other name the operator chose.
-  [[ "$APP_HOST" != "$old_host" && "$WWW_HOST" == "www.${old_host}" ]] && WWW_HOST=''
+  # Drop a www name left over from another APP_HOST; keep any other names the operator chose.
+  [[ "$APP_HOST" == "$old_host" ]] || WWW_HOST="$(clean_hosts "$WWW_HOST" "www.${old_host}")"
   if [[ "$base" != *.* || "$base" =~ ^(ac|co|com|edu|gc|gov|net|org)\.[a-zA-Z]{2}$ ]]; then
     base="$APP_HOST"
     WWW_HOST="${WWW_HOST:-www.${APP_HOST}}"   # on a bare domain people also type www; redirect it
   fi
-  [[ -z "$WWW_HOST" ]] || valid_hostname "$WWW_HOST" || die "WWW_HOST is not a valid hostname."
+  local name
+  for name in ${WWW_HOST//,/ }; do
+    valid_hostname "$name" || die "WWW_HOST: ${name} is not a valid hostname."
+  done
   while true; do
     ask REPORTS_DOMAIN "Domain that receives reports" "reports.${base}"
     valid_hostname "$REPORTS_DOMAIN" && break
@@ -349,10 +363,12 @@ configure() {
   done
   # Caddy refuses to start when one name is configured twice.
   [[ "${APP_HOST,,}" != "${MX_HOSTNAME,,}" ]] || die "The web UI and the mail server need different hostnames."
-  if [[ -n "$WWW_HOST" && ( "${WWW_HOST,,}" == "${MX_HOSTNAME,,}" || "${WWW_HOST,,}" == "${APP_HOST,,}" ) ]]; then
-    warn "${WWW_HOST} is already in use, so it won't redirect to ${APP_HOST}."
-    WWW_HOST=''
-  fi
+  for name in ${WWW_HOST//,/ }; do
+    if [[ "${name,,}" == "${MX_HOSTNAME,,}" || "${name,,}" == "${APP_HOST,,}" ]]; then
+      warn "${name} is already in use, so it won't redirect to ${APP_HOST}."
+    fi
+  done
+  WWW_HOST="$(clean_hosts "$WWW_HOST" "$MX_HOSTNAME" "$APP_HOST")"
   while true; do
     ask ACME_EMAIL "Email for Let's Encrypt certificate notices"
     valid_email "$ACME_EMAIL" && break
@@ -446,15 +462,15 @@ resolve() { { getent ahosts "$1" 2>/dev/null || true; } | awk '{print $1}' | sor
 
 check_dns() {
   step "DNS"
-  local app_host mx_host reports www_host
-  www_host="$(env_get WWW_HOST)"
+  local app_host mx_host reports name www_hosts
+  www_hosts="$(env_get WWW_HOST)"; www_hosts="${www_hosts//,/ }"
   app_host="$(env_get APP_HOST)"; mx_host="$(env_get MX_HOSTNAME)"; reports="$(env_get REPORTS_DOMAIN)"
   local ips; ips="$(server_ips | paste -sd' ' -)"
 
   echo "  Publish these records in your DNS (this server's address${ips:+ appears to be: ${BOLD}${ips}${RESET}}):"
   if ! uses_tunnel; then
     printf '    %-45s %-5s %s\n' "${app_host}" "A" "<server IPv4>"
-    [[ -z "$www_host" ]] || printf '    %-45s %-5s %s\n' "${www_host}" "A" "<server IPv4>"
+    for name in $www_hosts; do printf '    %-45s %-5s %s\n' "$name" "A" "<server IPv4>"; done
   fi
   printf '    %-45s %-5s %s\n' "${mx_host}" "A" "<server IPv4>"
   printf '    %-45s %-5s %s\n' "${reports}" "MX" "10 ${mx_host}."
@@ -463,7 +479,7 @@ check_dns() {
   if uses_tunnel; then
     echo "  In Cloudflare, add these public hostnames to the tunnel (this creates their DNS records):"
     printf '    %-45s %s\n' "${app_host}" "http://caddy:8081"
-    [[ -z "$www_host" ]] || printf '    %-45s %s\n' "${www_host}" "http://caddy:8081"
+    for name in $www_hosts; do printf '    %-45s %s\n' "$name" "http://caddy:8081"; done
     echo "  Set ${mx_host} to \"DNS only\" (grey cloud): Cloudflare's proxy doesn't carry mail."
     echo
   fi
@@ -481,9 +497,9 @@ check_dns() {
     fi
   done
 
-  if [[ -n "$www_host" && -z "$(resolve "$www_host")" ]]; then
-    warn "${www_host} does not resolve yet: its redirect to ${app_host} starts working once it does."
-  fi
+  for name in $www_hosts; do
+    [[ -n "$(resolve "$name")" ]] || warn "${name} does not resolve yet: its redirect to ${app_host} starts working once it does."
+  done
 
   if [[ $missing -eq 1 ]]; then
     if uses_tunnel; then

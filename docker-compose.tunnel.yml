@@ -19,7 +19,5 @@ services:
   caddy:
     # Port 443 is closed. Port 80 stays open for the mail server's certificate.
     ports: !override ["80:80"]
-    environment:
-      WWW_HOST: ${WWW_HOST:-www.invalid}
     volumes:
       - ./docker/caddy/Caddyfile.tunnel:/etc/caddy/Caddyfile:ro

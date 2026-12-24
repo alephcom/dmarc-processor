@@ -25,8 +25,8 @@ http://{$APP_HOST}:8081 {
 	}
 }
 
-# Optional second name, sent to APP_HOST.
-http://{$WWW_HOST}:8081 {
+# Any other name added to the tunnel (WWW_HOST) is sent to APP_HOST.
+http://:8081 {
 	header -Server
 	redir https://{$APP_HOST}{uri} permanent
 }

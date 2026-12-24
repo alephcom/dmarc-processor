@@ -61,9 +61,14 @@ jobs:
           grep -qx "WWW_HOST='status.ci-brand.example'" "$dir/.env"
           "$dir/install.sh" --config-only --non-interactive --reconfigure
           grep -qx "APP_NAME=\"O'Reilly Monitor\"" "$dir/.env"
+          # Several redirect names: tidied up, repeats dropped, accepted by Caddy.
+          WWW_HOST="www.ci-brand.example,OLD.ci-test.example  www.ci-brand.example" "$dir/install.sh" --config-only --non-interactive --reconfigure
+          grep -qx "WWW_HOST='www.ci-brand.example, old.ci-test.example'" "$dir/.env"
+          docker run --rm -e APP_HOST=ci-brand.example -e WWW_HOST="www.ci-brand.example, old.ci-test.example" -e MX_HOSTNAME=mx.ci-brand.example -e ACME_EMAIL \
+            -v "$PWD/docker/caddy:/c:ro" caddy:2.10-alpine caddy validate --config /c/Caddyfile --adapter caddyfile
           # A name can't be both the redirect and the mail server.
-          MX_HOSTNAME=status.ci-brand.example "$dir/install.sh" --config-only --non-interactive --reconfigure
-          grep -qx "WWW_HOST=''" "$dir/.env"
+          MX_HOSTNAME=old.ci-test.example "$dir/install.sh" --config-only --non-interactive --reconfigure
+          grep -qx "WWW_HOST='www.ci-brand.example'" "$dir/.env"
       - name: Cloudflare Tunnel can be turned on and off
         env:
           ACME_EMAIL: ops@ci-test.example
@@ -78,7 +83,7 @@ jobs:
           docker compose config --format json > on.json
           jq -e '[.services.caddy.ports[].published] == ["80"]' on.json
           jq -e --arg t "$token" '.services.cloudflared.environment.TUNNEL_TOKEN == $t' on.json
-          docker run --rm -e APP_HOST=ci-tunnel.example -e WWW_HOST=www.ci-tunnel.example -e MX_HOSTNAME=mx.ci-tunnel.example -e ACME_EMAIL \
+          docker run --rm -e APP_HOST=ci-tunnel.example -e MX_HOSTNAME=mx.ci-tunnel.example -e ACME_EMAIL \
             -v "$PWD/docker/caddy:/c:ro" caddy:2.10-alpine caddy validate --config /c/Caddyfile.tunnel --adapter caddyfile
           CLOUDFLARE_TUNNEL=no ./install.sh --config-only --non-interactive --reconfigure
           grep -qx "COMPOSE_FILE='docker-compose.yml'" .env
