@@ -16,6 +16,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Attributes\Url;
 
 class ViewDomain extends ViewRecord
@@ -30,6 +31,16 @@ class ViewDomain extends ViewRecord
     {
         parent::mount($record);
         $this->days = DomainStats::normalisePeriod($this->days);
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        return $this->record->name;
+    }
+
+    public function getBreadcrumb(): string
+    {
+        return 'Overview';
     }
 
     protected function getHeaderActions(): array
@@ -68,7 +79,8 @@ class ViewDomain extends ViewRecord
 
     protected function getHeaderWidgets(): array
     {
-        return [DomainStatsOverview::class, DomainVolumeChart::class];
+        // An empty chart says nothing: leave it out until the first report.
+        return $this->record->first_report_at ? [DomainStatsOverview::class, DomainVolumeChart::class] : [DomainStatsOverview::class];
     }
 
     protected function getFooterWidgets(): array

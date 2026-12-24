@@ -81,6 +81,14 @@ class PublicSiteTest extends TestCase
         $this->get('/request-account')->assertOk()->assertSee('Domains to protect');
     }
 
+    public function test_login_links_to_account_requests_only_when_the_public_site_is_on(): void
+    {
+        $this->get('/app/login')->assertOk()->assertDontSee('/request-account', false);
+        $this->enable();
+        $this->get('/app/login')->assertOk()->assertSee('/request-account', false);
+        $this->get('/admin/login')->assertOk()->assertDontSee('/request-account', false);
+    }
+
     public function test_submitting_a_request_notifies_super_admins(): void
     {
         $this->enable();

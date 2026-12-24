@@ -224,9 +224,12 @@ Charts show messages passing vs failing DMARC as stacked bars (daily; weekly for
   - Open alerts (count per domain)
 - **Tenant overview:** domains, overall pass rate, alerts
   - Until a domain has received its first report, a getting-started panel replaces the empty widgets: "Add your first domain" (button for owners/admins), or "Waiting for the first reports" with a link to finish setup for a domain whose DMARC record isn't live yet
+  - **What to do next** (once reports arrive): up to 5 items, most urgent first, each linking to where it is fixed: open warning/critical alerts, domains whose DMARC record isn't live, domains with failing senders nobody has classified, and domains ready for the next policy step. Paused domains are left out. Says so when nothing needs attention.
 - **Stat cards** (tenant and MSP): message volume and DMARC pass rate show a 30-day daily sparkline and the change against the prior 30 days (volume in %, pass rate in percentage points)
 - **Domain detail**
   - Volume and pass-rate time series (7/30/90/365 days)
+  - Policy guide with the stages up to the target (Monitor → Quarantine 25% → 50% → 100% → Reject) and the current one marked
+  - The volume chart is left out until the domain's first report
   - SPF vs DKIM alignment breakdown
   - Disposition breakdown
   - Top sources table (known-sender name / ASN org, IP count, volume, pass %, classification)
@@ -327,8 +330,9 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
   - Buttons appear only for providers with credentials configured
 
 ### Public site and account requests
+- Look: public and invitation pages share `partials/site-tokens.blade.php` (colours, type, form controls; light and dark). The panels add `filament/panel-theme.blade.php` on top of Filament's prebuilt CSS. Both are inline: there is no front-end build step. When the public site is on, the tenant sign-in page links to `/request-account`.
 - Off unless `PUBLIC_SITE_ENABLED=true`; otherwise `/` redirects to `/app` and the request pages return 404.
-- `/`: public page (no sign-in) explaining that email security basics should be easy and free, what the service does, how to request an account, the free hosting limit (`PUBLIC_SITE_FREE_MONTHLY_EMAILS`, default 10,000 emails a month) and a link to the GitHub repository (`PUBLIC_SITE_REPO_URL`) for anyone sending more who should self-host. It states that the free service doesn't include tech support.
+- `/`: public page (no sign-in) with a script-free demo of what each DMARC policy does to real and fake mail, and common questions, explaining that email security basics should be easy and free, what the service does, how to request an account, the free hosting limit (`PUBLIC_SITE_FREE_MONTHLY_EMAILS`, default 10,000 emails a month) and a link to the GitHub repository (`PUBLIC_SITE_REPO_URL`) for anyone sending more who should self-host. It states that the free service doesn't include tech support.
 - `/request-account`: name, email, organisation, domains, optional message, and a required confirmation that the domains send no more than the free limit. Promises review within `PUBLIC_SITE_REVIEW_HOURS` (default 48).
   - Abuse controls: Turnstile (below), 5 submissions per 10 minutes per IP, a hidden honeypot field (silently ignored), and one pending request per email address (resubmitting doesn't add another). Nothing is emailed to the requester at submission, so the form can't be used to send mail to arbitrary addresses.
   - Cloudflare Turnstile when `TURNSTILE_SITE_KEY`/`TURNSTILE_SECRET_KEY` are set: the token is verified server-side (`siteverify`, 5 s timeout) and must carry the form's action (`account-request`). Fails closed: a missing/invalid token or Cloudflare being unreachable rejects the submission with a "try again" message. `dmarc:install` warns when the public site is on without Turnstile keys.

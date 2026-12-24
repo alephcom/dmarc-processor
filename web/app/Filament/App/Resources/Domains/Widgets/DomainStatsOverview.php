@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\Domains\Widgets;
 
 use App\Models\Domain;
 use App\Services\DomainStats;
+use App\Services\PolicyAdvisor;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -29,11 +30,11 @@ class DomainStatsOverview extends StatsOverviewWidget
                 ->descriptionIcon($pass !== null && $pass >= 98 ? 'heroicon-m-check-circle' : 'heroicon-m-exclamation-triangle')
                 ->color($pass === null ? 'gray' : ($pass >= 98 ? 'success' : ($pass >= 90 ? 'warning' : 'danger'))),
             Stat::make('Senders to review', (string) $unknown)
-                ->description($unknown ? 'Failing and not marked legitimate' : 'Nothing needs review')
+                ->description($unknown ? 'Failing, not marked legitimate' : 'Nothing needs review')
                 ->descriptionIcon($unknown ? 'heroicon-m-exclamation-triangle' : 'heroicon-m-check-circle')
                 ->color($unknown ? 'warning' : 'success'),
-            Stat::make('Policy', $this->record->current_policy ? 'p='.$this->record->current_policy.($this->record->current_pct && $this->record->current_pct < 100 ? " ({$this->record->current_pct}%)" : '') : '—')
-                ->description('Target: p='.$this->record->target_policy),
+            Stat::make('Policy', PolicyAdvisor::name($this->record->current_policy))
+                ->description(($this->record->current_policy ? PolicyAdvisor::label($this->record->current_policy, (int) ($this->record->current_pct ?? 100)).' · ' : '').'target p='.$this->record->target_policy),
         ];
     }
 }

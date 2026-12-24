@@ -109,17 +109,46 @@ class PolicyAdvisor
     /** @return array{0: string, 1: int}|null */
     private function nextStep(array $current, string $target): ?array
     {
-        $rank = fn (array $s) => ['none' => 0, 'quarantine' => 1, 'reject' => 2][$s[0]] * 1000 + ($s[0] === 'none' ? 0 : $s[1]);
         foreach (self::LADDER as $step) {
             if ($target === 'quarantine' && $step[0] === 'reject') {
                 return null;
             }
-            if ($rank($step) > $rank($current)) {
+            if (self::rank($step) > self::rank($current)) {
                 return $step;
             }
         }
 
         return null;
+    }
+
+    /** @param array{0: string, 1: int} $s */
+    private static function rank(array $s): int
+    {
+        return (['none' => 0, 'quarantine' => 1, 'reject' => 2][$s[0]] ?? 0) * 1000 + ($s[0] === 'none' ? 0 : $s[1]);
+    }
+
+    /**
+     * The ladder up to the domain's target, for showing progress. Before the record is live no step is reached.
+     *
+     * @return list<array{label: string, detail: string, state: string}> state: done | current | todo
+     */
+    public static function path(Domain $domain): array
+    {
+        $steps = array_values(array_filter(self::LADDER, fn (array $s) => $domain->target_policy !== 'quarantine' || $s[0] !== 'reject'));
+        $rank = $domain->dns_verified_at ? self::rank([$domain->current_policy ?? 'none', (int) ($domain->current_pct ?? 100)]) : -1;
+        $at = count(array_filter($steps, fn (array $s) => self::rank($s) <= $rank)) - 1;
+
+        return array_map(fn (int $i, array $s) => [
+            'label' => self::name($s[0]).($s[1] < 100 ? " {$s[1]}%" : ''),
+            'detail' => self::label(...$s),
+            'state' => $i < $at ? 'done' : ($i === $at ? 'current' : 'todo'),
+        ], array_keys($steps), $steps);
+    }
+
+    /** Plain-English name for a DMARC policy. */
+    public static function name(?string $policy): string
+    {
+        return ['none' => 'Monitor', 'quarantine' => 'Quarantine', 'reject' => 'Reject'][$policy] ?? 'None yet';
     }
 
     private function existingRecord(Domain $domain): ?DmarcRecord
