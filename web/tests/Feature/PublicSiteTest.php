@@ -180,7 +180,7 @@ class PublicSiteTest extends TestCase
         $this->enable();
         Mail::fake();
 
-        $this->post('/request-account', $this->form(['domains' => "not a domain"]))
+        $this->post('/request-account', $this->form(['domains' => 'not a domain']))
             ->assertSessionHasErrors('domains');
         $this->assertSame(0, AccountRequest::count());
 
