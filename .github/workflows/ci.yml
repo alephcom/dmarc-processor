@@ -41,6 +41,16 @@ jobs:
           grep -qx "PUBLIC_SITE_ENABLED='true'" .env
           grep -qx "TURNSTILE_SITE_KEY='0x4AAAAAAAci-site'" .env
           grep -qx "TURNSTILE_SECRET_KEY='0x4AAAAAAAci-secret'" .env
+      - name: Site name and bare-domain defaults
+        env:
+          ACME_EMAIL: ops@ci-test.example
+          MAIL_HOST: smtp.ci-test.example
+        run: |
+          dir=$(mktemp -d) && cp install.sh .env.example "$dir"
+          APP_NAME=ci-brand.example APP_HOST=ci-brand.example "$dir/install.sh" --config-only --non-interactive
+          grep -qx "APP_NAME='ci-brand.example'" "$dir/.env"
+          grep -qx "DMARC_BRAND_NAME='ci-brand.example'" "$dir/.env"
+          grep -qx "REPORTS_DOMAIN='reports.ci-brand.example'" "$dir/.env"
       - name: Re-run keeps generated secrets
         run: |
           before=$(grep '^APP_KEY=' .env)

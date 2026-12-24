@@ -8,7 +8,7 @@
 #
 # Non-interactive: pass --non-interactive and set the answers as environment variables:
 #   APP_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME
-#   MAIL_PASSWORD MAIL_FROM_ADDRESS [IPINFO_TOKEN] [DMARC_BRAND_NAME]
+#   MAIL_PASSWORD MAIL_FROM_ADDRESS [APP_NAME] [IPINFO_TOKEN] [DMARC_BRAND_NAME]
 #   [PUBLIC_SITE_ENABLED=true TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY]   (public page + free account requests)
 #   [ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD]   (creates the first MSP admin)
 #
@@ -260,7 +260,7 @@ configure() {
 
   # Start from current .env values (or the caller's environment in non-interactive mode).
   local k
-  for k in APP_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
+  for k in APP_NAME APP_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
     if [[ -z "${!k:-}" ]]; then
       local v; v="$(env_get "$k")"
       # Ignore the placeholder values from .env.example.
@@ -270,6 +270,13 @@ configure() {
     fi
   done
 
+  local old_name; old_name="$(env_get APP_NAME)"
+  ask APP_NAME "Site name (shown on every page and email)" "DMARC Monitor"
+  if [[ $fresh -eq 0 && "$APP_NAME" != "$old_name" ]]; then
+    warn "Changing the site name signs everyone out, and background jobs still queued are not run (docs/INSTALL.md §7)."
+  fi
+
+  echo
   echo "  ${DIM}Hostnames (see docs/INSTALL.md §2 for the DNS records they need):${RESET}"
   while true; do
     ask APP_HOST "Web UI hostname, e.g. dmarc.example-msp.com"
@@ -277,7 +284,9 @@ configure() {
     warn "That doesn't look like a hostname."; APP_HOST=''
     [[ $INTERACTIVE -eq 0 ]] && die "APP_HOST is not a valid hostname."
   done
+  # Suggest names next to the web UI: dmarc.example.com -> example.com, but example.com stays as it is.
   local base="${APP_HOST#*.}"
+  [[ "$base" == *.* ]] || base="$APP_HOST"
   while true; do
     ask REPORTS_DOMAIN "Domain that receives reports" "reports.${base}"
     valid_hostname "$REPORTS_DOMAIN" && break
@@ -312,7 +321,7 @@ configure() {
 
   echo
   echo "  ${DIM}Optional:${RESET}"
-  ask DMARC_BRAND_NAME "Your company name (shown on reports)" "DMARC Monitor"
+  ask DMARC_BRAND_NAME "Your company name (shown on reports)" "$APP_NAME"
   ask IPINFO_TOKEN "IPinfo token for better sender identification (blank to use DB-IP)"
 
   echo
@@ -328,6 +337,7 @@ configure() {
     fi
   fi
 
+  env_set APP_NAME "$APP_NAME"
   env_set APP_HOST "$APP_HOST"
   env_set APP_URL "https://${APP_HOST}"
   env_set REPORTS_DOMAIN "$REPORTS_DOMAIN"

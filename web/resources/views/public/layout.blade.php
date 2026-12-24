@@ -7,7 +7,10 @@
     <title>@yield('title', config('app.name').' · Free DMARC monitoring')</title>
     <meta name="description" content="Free DMARC monitoring: see who sends email as your domain and stop spoofing.">
     <meta name="theme-color" content="#052f4a">
+    <link rel="canonical" href="{{ url()->current() }}">
     <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ config('app.name') }}">
+    <meta property="og:url" content="{{ url()->current() }}">
     <meta property="og:title" content="@yield('title', config('app.name').' · Free DMARC monitoring')">
     <meta property="og:description" content="See who sends email as your domain, and stop the fakes.">
     @include('partials.site-tokens')

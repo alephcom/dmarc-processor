@@ -38,7 +38,7 @@ cd dmarc-processor && sudo ./install.sh
 
 The script:
 - checks the server (ports 25/80/443 free, memory) and offers to install Docker from Docker's official repository;
-- asks for your hostnames and SMTP relay, and whether to turn on the public home page with free account requests (plus its Cloudflare Turnstile keys, section 7); generates every secret and writes `.env` (mode 600);
+- asks for the site name, your hostnames and SMTP relay, and whether to turn on the public home page with free account requests (plus its Cloudflare Turnstile keys, section 7); generates every secret and writes `.env` (mode 600);
 - checks that your DNS resolves, then builds and starts the stack;
 - downloads the IP database, creates the first MSP admin, and runs `dmarc:install --check`.
 
@@ -67,6 +67,7 @@ Edit `.env`:
   ```
 - `MAIL_*`: your SMTP relay
 - Optional: `IPINFO_TOKEN` (better sender identification), `DMARC_BRAND_*` (report branding), SSO keys (section 6), `PUBLIC_SITE_*` (section 7)
+- `APP_NAME`: the site name, shown on every page, email and sign-in screen
 
 Generate the application key and paste it into `APP_KEY`:
 
@@ -164,6 +165,12 @@ docker compose up -d
 ```
 
 `/` then shows a public page explaining the service, with a **Request a free account** form. Each request appears under **Admin → Account requests** (super-admins also get an in-app notification and an email). **Approve** creates the organisation and emails the requester an invitation to join as owner; **Decline** can email them a short note pointing to the self-hosting instructions.
+
+### Using your own name
+
+The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected.
+
+Choose the name before you go live if you can. On a running install, changing it also changes the prefix of the sessions and queues in Redis: everyone has to sign in again, and jobs still waiting in the queue are not run. Check that Horizon shows an empty queue first.
 
 ## 8. Next
 
