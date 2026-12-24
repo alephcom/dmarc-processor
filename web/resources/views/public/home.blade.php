@@ -320,7 +320,7 @@
             </details>
             <details>
                 <summary>What happens if I outgrow the {{ $limit }}-email limit?</summary>
-                <p>You won't lose your settings or history overnight. Because it's the exact same open-source software, you can <a href="{{ $installUrl }}">set up your own server</a> and point your DMARC <code>rua=</code> address there whenever you're ready.</p>
+                <p>You won't lose your settings or history overnight. The limit uses the honour system today and shows a soft warning in your dashboard if you go over it, though we reserve the right to begin throttling in the future. Because it's the exact same open-source software, you can <a href="{{ $installUrl }}">set up your own server</a> and point your DMARC <code>rua=</code> address there whenever you're ready.</p>
             </details>
             <details>
                 <summary>Who runs this hosted service?</summary>

@@ -76,7 +76,7 @@
             @error('message')<div class="error" id="message-error">{{ $message }}</div>@enderror
 
             <label class="check"><input type="checkbox" name="volume" value="1" required @checked(old('volume')) aria-describedby="volume-hint @error('volume') volume-error @enderror" @error('volume') aria-invalid="true" @enderror> <span>My domains send no more than {{ $limit }} emails a month in total.</span></label>
-            <div class="hint" id="volume-hint">Sending more? We suggest <a href="{{ config('dmarc.public_site.repo_url') }}">running your own copy</a> instead.</div>
+            <div class="hint" id="volume-hint">This uses the honour system, though we reserve the right to begin throttling in the future. Sending more? We suggest <a href="{{ config('dmarc.public_site.repo_url') }}">running your own copy</a> instead.</div>
             @error('volume')<div class="error" id="volume-error">{{ $message }}</div>@enderror
 
             @if (\App\AccountRequests\Turnstile::enabled())

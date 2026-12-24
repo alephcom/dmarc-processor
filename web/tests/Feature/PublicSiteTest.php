@@ -80,11 +80,18 @@ class PublicSiteTest extends TestCase
             ->assertSee('Request a free account')
             ->assertSee('within 48 hours')
             ->assertSee('up to 10,000 emails a month')
+            ->assertSee('honour system')
+            ->assertSee('reserve the right to begin throttling in the future')
             ->assertSee('include tech support', false)
             ->assertSee('Aleph Communications Ltd.')
             ->assertSee('https://github.com/alephcom/dmarc-processor/blob/main/docs/INSTALL.md', false)
             ->assertSee('https://github.com/alephcom/dmarc-processor', false);
-        $this->get('/request-account')->assertOk()->assertSee('Domains to protect')->assertSee('aria-current="page"', false);
+        $this->get('/request-account')
+            ->assertOk()
+            ->assertSee('Domains to protect')
+            ->assertSee('honour system')
+            ->assertSee('reserve the right to begin throttling in the future')
+            ->assertSee('aria-current="page"', false);
     }
 
     public function test_uses_configured_branding_and_contact(): void
