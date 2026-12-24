@@ -168,7 +168,7 @@ docker compose up -d
 
 ### Using your own name
 
-The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected. The installer then also sets `WWW_HOST=www.example.ca`, which redirects to the bare domain; give it an A/AAAA record pointing at the server. To redirect a different name, set `WWW_HOST` yourself; the installer keeps it.
+The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected. The installer then also sets `WWW_HOST=www.example.ca`, which redirects to the bare domain; give it an A/AAAA record pointing at the server. To redirect other names, list them all, e.g. `WWW_HOST="www.example.ca, old.example.net"`; the installer keeps your list.
 
 To rename a running install, use `sudo ./install.sh --reconfigure`. Laravel names its queues, cache and sessions after `APP_NAME`, so the installer first pins the old names (`REDIS_PREFIX`, `CACHE_PREFIX`, `HORIZON_PREFIX`, `SESSION_COOKIE`): queued reports are still processed and nobody is signed out. If you only edit `APP_NAME` in `.env`, or the installer warns that it can't convert the old name, everyone has to sign in again and jobs still waiting are not run.
 
@@ -182,7 +182,7 @@ The web UI can be published through a [Cloudflare Tunnel](https://developers.clo
    ```bash
    sudo ./install.sh --reconfigure
    ```
-3. In the tunnel, add a public hostname for `APP_HOST`, and one for `WWW_HOST` if you use it. Service type **HTTP**, URL `caddy:8081`. Cloudflare creates the DNS records; delete any old A/AAAA records for those names first.
+3. In the tunnel, add a public hostname for `APP_HOST`, and one for each name in `WWW_HOST`. Names in another domain work if that domain is in the same Cloudflare account. Service type **HTTP**, URL `caddy:8081`. Cloudflare creates the DNS records; delete any old A/AAAA records for those names first.
 4. Set the `MX_HOSTNAME` record to **DNS only** (grey cloud). Behind Cloudflare's proxy no reports arrive.
 5. Turn off **Email Address Obfuscation** for the zone: it can garble the DMARC records people copy from the app.
 6. Close port 443 in your firewall.

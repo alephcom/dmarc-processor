@@ -16,7 +16,7 @@
 	reverse_proxy web:8080
 }
 
-# Optional second name for the web UI, e.g. www.example.com: sends visitors to APP_HOST.
+# Optional other names for the web UI, e.g. "www.example.com, old.example.net": sends visitors to APP_HOST.
 # When WWW_HOST is empty, docker-compose.yml passes a plain-HTTP name that never resolves, so no certificate is requested.
 {$WWW_HOST} {
 	header -Server
