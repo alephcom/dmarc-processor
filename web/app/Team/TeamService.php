@@ -116,7 +116,7 @@ class TeamService
     {
         $owners = Membership::where('tenant_id', $m->tenant_id)->where('role', User::ROLE_OWNER)->lockForUpdate()->count();
         if ($owners <= 1) {
-            throw new TeamRuleException('Every organisation needs at least one owner. Make someone else an owner first.');
+            throw new TeamRuleException('Every organization needs at least one owner. Make someone else an owner first.');
         }
     }
 }

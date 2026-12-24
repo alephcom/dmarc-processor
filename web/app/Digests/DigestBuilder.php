@@ -84,7 +84,7 @@ class DigestBuilder
             'new_senders' => DomainSource::where('domain_id', $d->id)->where('first_seen_at', '>=', $from)->pluck('label')->all(),
             // Your own services failing: fixable, and they would be blocked under quarantine/reject.
             'legit_failing' => $list($failing->where('classification', 'legit')),
-            // Everyone else failing: unrecognised senders or spoofing.
+            // Everyone else failing: unrecognized senders or spoofing.
             'other_failing' => $list($failing->where('classification', '!=', 'legit')),
             'advice' => $this->advisor->advise($d),
         ];

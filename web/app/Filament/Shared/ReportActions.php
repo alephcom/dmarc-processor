@@ -36,7 +36,7 @@ final class ReportActions
             Action::make('revoke_shares')->label('Revoke all share links')->icon(Heroicon::OutlinedNoSymbol)->color('danger')
                 ->visible($canManage)
                 ->requiresConfirmation()
-                ->modalDescription('Every report link shared for this organisation stops working. You can create new ones afterwards.')
+                ->modalDescription('Every report link shared for this organization stops working. You can create new ones afterwards.')
                 ->action(function () {
                     ShareLinks::revokeAll(Filament::getTenant());
                     Notification::make()->title('Share links revoked')->success()->send();

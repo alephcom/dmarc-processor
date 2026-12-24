@@ -16,6 +16,13 @@
 	reverse_proxy web:8080
 }
 
+# Optional second name for the web UI, e.g. www.example.com: sends visitors to APP_HOST.
+# When WWW_HOST is empty, docker-compose.yml passes a plain-HTTP name that never resolves, so no certificate is requested.
+{$WWW_HOST} {
+	header -Server
+	redir https://{$APP_HOST}{uri} permanent
+}
+
 # Hostname of the reports MX. We only need Caddy to obtain/renew its TLS certificate,
 # which smtp-receiver reads from the shared caddy_data volume for STARTTLS.
 {$MX_HOSTNAME} {

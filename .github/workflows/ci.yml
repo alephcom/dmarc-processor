@@ -51,6 +51,8 @@ jobs:
           grep -qx "APP_NAME='ci-brand.example'" "$dir/.env"
           grep -qx "DMARC_BRAND_NAME='ci-brand.example'" "$dir/.env"
           grep -qx "REPORTS_DOMAIN='reports.ci-brand.example'" "$dir/.env"
+          grep -qx "WWW_HOST='www.ci-brand.example'" "$dir/.env"
+          grep -qx "WWW_HOST=''" .env
       - name: Re-run keeps generated secrets
         run: |
           before=$(grep '^APP_KEY=' .env)

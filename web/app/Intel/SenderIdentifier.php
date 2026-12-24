@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
  *
  * Evidence, strongest first, all verified by us (live DNS / the IP database), never taken from reports:
  *  1. rdns  - forward-confirmed reverse DNS ends with a sender's suffix
- *  2. spf   - the IP is inside the ranges the sender's own SPF record authorises
+ *  2. spf   - the IP is inside the ranges the sender's own SPF record authorizes
  *             (see SpfRangeIndex; most specific, then most direct, wins; ties mean no match)
  *  3. asn   - the IP is in a network dedicated to the sender
  * Unconfirmed rDNS is never used: anyone can set the PTR of their own IP to "mail.google.com".

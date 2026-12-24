@@ -43,7 +43,7 @@ class SsoLogin
         }
 
         if ($tenants->isEmpty()) {
-            throw new SsoRejected('Single sign-on isn\'t set up for your organisation. Sign in with your password, or ask your administrator for an invitation.');
+            throw new SsoRejected('Single sign-on isn\'t set up for your organization. Sign in with your password, or ask your administrator for an invitation.');
         }
 
         return DB::transaction(function () use ($id, $email, $tenants) {

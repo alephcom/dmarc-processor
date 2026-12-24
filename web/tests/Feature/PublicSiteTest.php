@@ -113,6 +113,14 @@ class PublicSiteTest extends TestCase
         $this->assertSame(0, AccountRequest::count());
     }
 
+    public function test_visitors_see_canadian_spelling(): void
+    {
+        $this->enable();
+        $this->get('/request-account')->assertSee('>Organization</label>', false);
+        $this->post('/request-account', $this->form(['organisation' => '']))
+            ->assertSessionHasErrors(['organisation' => 'The organization field is required.']);
+    }
+
     public function test_honeypot_and_duplicates_do_not_create_requests(): void
     {
         $this->enable();
@@ -205,7 +213,7 @@ class PublicSiteTest extends TestCase
         Mail::assertSent(InvitationMail::class, fn ($m) => $m->hasTo('pat@example.org') && str_contains($m->render(), 'include tech support'));
         $this->assertTrue(AuditLog::where('action', 'account_request.approved')->exists());
 
-        // Already reviewed: no second organisation.
+        // Already reviewed: no second organization.
         Livewire::test(ViewAccountRequest::class, ['record' => $req->getRouteKey()])->assertActionHidden('approve');
         $this->assertSame(2, Tenant::count());
     }

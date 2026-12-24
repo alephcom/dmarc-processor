@@ -19,7 +19,7 @@ Create these records in your MSP's zone, pointing at the server:
 | `dmarc.example-msp.com` | A / AAAA | server IP | Web UI (`APP_HOST`) |
 | `mx.reports.example-msp.com` | A / AAAA | server IP | Receives reports (`MX_HOSTNAME`) |
 | `reports.example-msp.com` | MX | `10 mx.reports.example-msp.com.` | Reporting domain (`REPORTS_DOMAIN`) |
-| `*._report._dmarc.reports.example-msp.com` | TXT | `v=DMARC1` | Authorises reports for **every** customer domain ([RFC 7489 §7.1](https://www.rfc-editor.org/rfc/rfc7489#section-7.1)) |
+| `*._report._dmarc.reports.example-msp.com` | TXT | `v=DMARC1` | Authorizes reports for **every** customer domain ([RFC 7489 §7.1](https://www.rfc-editor.org/rfc/rfc7489#section-7.1)) |
 
 Without the wildcard TXT record, Google and other providers silently drop reports for customer domains. The setup wizard flags it on every domain until it exists.
 
@@ -135,8 +135,8 @@ The first time a customer's user signs in, they (or their admin) consent to the 
 ### Google Workspace
 
 1. Google Cloud console → APIs & Services → Credentials → Create OAuth client ID → Web application.
-2. Authorised redirect URI: `https://dmarc.example-msp.com/auth/sso/google/callback`
-3. OAuth consent screen: user type **External** (so any Workspace organisation can use it); scopes `openid`, `email`, `profile`.
+2. Authorized redirect URI: `https://dmarc.example-msp.com/auth/sso/google/callback`
+3. OAuth consent screen: user type **External** (so any Workspace organization can use it); scopes `openid`, `email`, `profile`.
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then run:
    ```bash
    docker compose up -d
@@ -164,11 +164,11 @@ Then run:
 docker compose up -d
 ```
 
-`/` then shows a public page explaining the service, with a **Request a free account** form. Each request appears under **Admin → Account requests** (super-admins also get an in-app notification and an email). **Approve** creates the organisation and emails the requester an invitation to join as owner; **Decline** can email them a short note pointing to the self-hosting instructions.
+`/` then shows a public page explaining the service, with a **Request a free account** form. Each request appears under **Admin → Account requests** (super-admins also get an in-app notification and an email). **Approve** creates the organization and emails the requester an invitation to join as owner; **Decline** can email them a short note pointing to the self-hosting instructions.
 
 ### Using your own name
 
-The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected.
+The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected. The installer then also sets `WWW_HOST=www.example.ca`, which redirects to the bare domain; give it an A/AAAA record pointing at the server.
 
 Choose the name before you go live if you can. On a running install, changing it also changes the prefix of the sessions and queues in Redis: everyone has to sign in again, and jobs still waiting in the queue are not run. Check that Horizon shows an empty queue first.
 

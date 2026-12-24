@@ -21,7 +21,7 @@ class AccountRequestsTable
     {
         return $table
             ->columns([
-                TextColumn::make('organisation')->searchable()->weight('medium')
+                TextColumn::make('organisation')->label('Organization')->searchable()->weight('medium')
                     ->description(fn (AccountRequest $r) => $r->name),
                 TextColumn::make('email')->searchable()->copyable(),
                 TextColumn::make('domains')->limit(60)->wrap(),
@@ -54,7 +54,7 @@ class AccountRequestsTable
             ->visible(fn (AccountRequest $record) => $record->isPending())
             ->requiresConfirmation()
             ->modalHeading(fn (AccountRequest $record) => "Approve {$record->organisation}?")
-            ->modalDescription(fn (AccountRequest $record) => "This creates the organisation and emails {$record->email} an invitation to join as owner.")
+            ->modalDescription(fn (AccountRequest $record) => "This creates the organization and emails {$record->email} an invitation to join as owner.")
             ->action(function (AccountRequest $record) {
                 try {
                     $tenant = app(AccountRequestService::class)->approve($record, auth()->user());
@@ -63,7 +63,7 @@ class AccountRequestsTable
 
                     return;
                 }
-                Notification::make()->title("Approved. Invitation sent to {$record->email}")->body("Organisation: {$tenant->name}")->success()->send();
+                Notification::make()->title("Approved. Invitation sent to {$record->email}")->body("Organization: {$tenant->name}")->success()->send();
             });
     }
 

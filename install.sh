@@ -260,7 +260,7 @@ configure() {
 
   # Start from current .env values (or the caller's environment in non-interactive mode).
   local k
-  for k in APP_NAME APP_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
+  for k in APP_NAME APP_HOST WWW_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
     if [[ -z "${!k:-}" ]]; then
       local v; v="$(env_get "$k")"
       # Ignore the placeholder values from .env.example.
@@ -286,7 +286,12 @@ configure() {
   done
   # Suggest names next to the web UI: dmarc.example.com -> example.com, but example.com stays as it is.
   local base="${APP_HOST#*.}"
-  [[ "$base" == *.* ]] || base="$APP_HOST"
+  if [[ "$base" != *.* ]]; then
+    base="$APP_HOST"
+    WWW_HOST="www.${APP_HOST}"   # on a bare domain people also type www; redirect it
+  elif [[ "$WWW_HOST" != "www.${APP_HOST}" ]]; then
+    WWW_HOST=''                  # left over from another APP_HOST
+  fi
   while true; do
     ask REPORTS_DOMAIN "Domain that receives reports" "reports.${base}"
     valid_hostname "$REPORTS_DOMAIN" && break
@@ -339,6 +344,7 @@ configure() {
 
   env_set APP_NAME "$APP_NAME"
   env_set APP_HOST "$APP_HOST"
+  env_set WWW_HOST "$WWW_HOST"
   env_set APP_URL "https://${APP_HOST}"
   env_set REPORTS_DOMAIN "$REPORTS_DOMAIN"
   env_set MX_HOSTNAME "$MX_HOSTNAME"
@@ -378,12 +384,14 @@ resolve() { { getent ahosts "$1" 2>/dev/null || true; } | awk '{print $1}' | sor
 
 check_dns() {
   step "DNS"
-  local app_host mx_host reports
+  local app_host mx_host reports www_host
+  www_host="$(env_get WWW_HOST)"
   app_host="$(env_get APP_HOST)"; mx_host="$(env_get MX_HOSTNAME)"; reports="$(env_get REPORTS_DOMAIN)"
   local ips; ips="$(server_ips | paste -sd' ' -)"
 
   echo "  Publish these records in your DNS (this server's address${ips:+ appears to be: ${BOLD}${ips}${RESET}}):"
   printf '    %-45s %-5s %s\n' "${app_host}" "A" "<server IPv4>"
+  [[ -z "$www_host" ]] || printf '    %-45s %-5s %s\n' "${www_host}" "A" "<server IPv4>"
   printf '    %-45s %-5s %s\n' "${mx_host}" "A" "<server IPv4>"
   printf '    %-45s %-5s %s\n' "${reports}" "MX" "10 ${mx_host}."
   printf '    %-45s %-5s %s\n' "*._report._dmarc.${reports}" "TXT" "\"v=DMARC1\""
@@ -398,6 +406,10 @@ check_dns() {
       ok "${host} → ${addrs}"
     fi
   done
+
+  if [[ -n "$www_host" && -z "$(resolve "$www_host")" ]]; then
+    warn "${www_host} does not resolve yet: its redirect to ${app_host} starts working once it does."
+  fi
 
   if [[ $missing -eq 1 ]]; then
     warn "HTTPS certificates can't be issued until these hostnames resolve to this server."

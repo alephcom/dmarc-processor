@@ -72,7 +72,7 @@ final class TeamTable
                     ->icon(Heroicon::OutlinedUserMinus)
                     ->color('danger')
                     ->requiresConfirmation()
-                    ->modalDescription(fn (Membership $m) => "{$m->user?->email} will lose access to this organisation.")
+                    ->modalDescription(fn (Membership $m) => "{$m->user?->email} will lose access to this organization.")
                     ->visible(fn (Membership $m) => $m->user_id !== auth()->id() && $team->assignableRoles(auth()->user(), $tenant()) !== [])
                     ->action(fn (Membership $m) => self::attempt(fn () => $team->remove($m, auth()->user()), 'Member removed')),
             ])

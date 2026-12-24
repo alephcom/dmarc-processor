@@ -61,7 +61,7 @@
                 </div>
             </div>
 
-            <label for="organisation">Organisation</label>
+            <label for="organisation">Organization</label>
             <input type="text" id="organisation" name="organisation" value="{{ old('organisation') }}" required maxlength="255" autocomplete="organization" aria-describedby="organisation-hint @error('organisation') organisation-error @enderror" @error('organisation') aria-invalid="true" @enderror>
             <div class="hint" id="organisation-hint">Your company, charity, club or just your own name.</div>
             @error('organisation')<div class="error" id="organisation-error">{{ $message }}</div>@enderror

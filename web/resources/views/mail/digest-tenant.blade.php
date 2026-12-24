@@ -21,7 +21,7 @@ No reports in this period.
 
 @endif
 @if ($row['other_failing'])
-**Unrecognised or suspicious senders:**
+**Unrecognized or suspicious senders:**
 
 @foreach ($row['other_failing'] as $f)
 - {{ $f['label'] }}: {{ number_format($f['failing']) }} messages

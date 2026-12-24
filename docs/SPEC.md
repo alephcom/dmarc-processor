@@ -79,7 +79,7 @@ A receive-only SMTP server. It does not relay mail, deliver it locally or send a
   - `<token>`: 10 random lowercase base32 chars, unique, rotatable
 - DNS published once by the MSP for the reports domain:
   - `MX reports.<msp-domain> → mx.reports.<msp-domain>`
-  - `*._report._dmarc.reports.<msp-domain> TXT "v=DMARC1"` (wildcard external-destination authorisation, RFC 7489 §7.1)
+  - `*._report._dmarc.reports.<msp-domain> TXT "v=DMARC1"` (wildcard external-destination authorization, RFC 7489 §7.1)
 
 ### SMTP session rules
 - `RCPT TO`: the token is validated against the app (internal endpoint, cached for 60s in memory)
@@ -187,7 +187,7 @@ A Filament wizard that the user can leave and resume (progress stored in `domain
 6. **Verify**
    - "Check now" button, a 30-second re-check while the page is open, and a background re-check every 15 minutes for 48 hours (`dmarc:check-dns --pending`)
    - Green ticks once the record is live and contains our `rua`
-   - Also checks the MSP's `*._report._dmarc` authorisation record and flags it as an MSP-side problem if missing
+   - Also checks the MSP's `*._report._dmarc` authorization record and flags it as an MSP-side problem if missing
    - All domains get a full DNS scan daily (`dmarc:check-dns`); results are stored in `dns_checks` for change alerts (M7)
 7. **Waiting for data**
    - Explains that reports arrive in 24–48h
@@ -239,9 +239,9 @@ Charts show messages passing vs failing DMARC as stacked bars (daily; weekly for
 - **Source drill-down:** IPs, rDNS, header_from/envelope_from pairs, DKIM selectors seen, failing reasons, and suggested fixes (e.g. "Add `include:sendgrid.net` to SPF", "Enable DKIM signing in Mailchimp")
 
 ### Sender identification
-- Each source IP is enriched once (refreshed every 30 days) with reverse DNS, ASN/organisation (offline DB-IP or IPinfo Lite database, `dmarc:update-ip-db`) and a known-sender match. `ip_intel` is shared by all tenants, so only signals we verify ourselves count. Evidence, strongest first:
+- Each source IP is enriched once (refreshed every 30 days) with reverse DNS, ASN/organization (offline DB-IP or IPinfo Lite database, `dmarc:update-ip-db`) and a known-sender match. `ip_intel` is shared by all tenants, so only signals we verify ourselves count. Evidence, strongest first:
   1. Forward-confirmed reverse DNS ending in a sender's suffix. Unconfirmed rDNS is ignored: anyone can set their own PTR to `mail.google.com`.
-  2. **Published SPF ranges:** the IP is inside the ranges the sender's *own* SPF include domain authorises (e.g. `sendgrid.net`, `_spf.google.com`), fetched from live DNS (`SpfRangeIndex`: follows include/redirect, `a`/`mx`, ignores non-pass qualifiers, macros and absurdly broad ranges; cached 24 h, failures cached 5 min and never treated as a match). When several senders cover an IP, the most specific range wins, then the most direct (a company whose SPF includes Google's record loses to Google); an exact tie means no match.
+  2. **Published SPF ranges:** the IP is inside the ranges the sender's *own* SPF include domain authorizes (e.g. `sendgrid.net`, `_spf.google.com`), fetched from live DNS (`SpfRangeIndex`: follows include/redirect, `a`/`mx`, ignores non-pass qualifiers, macros and absurdly broad ranges; cached 24 h, failures cached 5 min and never treated as a match). When several senders cover an IP, the most specific range wins, then the most direct (a company whose SPF includes Google's record loses to Google); an exact tie means no match.
   3. A network (ASN) dedicated to the sender. Shared clouds are never listed.
   Report contents (`auth_results` SPF/DKIM results) are never used: reports are unauthenticated, and anyone who knows a published `rua` address could otherwise relabel an IP for every tenant (security review finding). Catalogue `spf_includes` must be the provider's own include domain, not a company's main domain.
 - Sources are grouped as identified service → network (ASN) → single IP. Grouping keys live on `daily_source_stats.source_key` and are updated when identification improves; classifications carry over.
@@ -276,7 +276,7 @@ Charts show messages passing vs failing DMARC as stacked bars (daily; weekly for
 
 ### Digests
 - Weekly (Mondays, default) or monthly (1st) email per tenant to owners/admins; tenants choose in Settings → Alerts & summaries
-- Per domain: volume, pass rate and change vs the previous period, *your senders that are failing* (legit sources, fixable), unrecognised/suspicious senders, new senders, policy guide status; then open alerts
+- Per domain: volume, pass rate and change vs the previous period, *your senders that are failing* (legit sources, fixable), unrecognized/suspicious senders, new senders, policy guide status; then open alerts
 - MSP-wide weekly digest to super-admins: per-customer table, silent domains, platform alerts
 - `dmarc:send-digests` runs daily and guards against double sends; `--force --tenant=<slug>` sends one now
 - Per-user opt-out is not in v1
@@ -324,26 +324,27 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
 - **2FA:** TOTP (Filament's built-in), enforceable per tenant and mandatory for super-admins on *every* surface that honours super-admin rights: `/admin`, the tenant panel (super-admins without TOTP are sent to set it up), printable reports and Horizon. Report pages also apply the tenant's "require 2FA" setting (SSO sessions exempt).
 - **SSO:** Microsoft Entra ID and Google via Socialite, tenant panel only (super-admins are refused and must use password + TOTP)
   - Configured per tenant by MSP admins: email domains, allowed Entra directory (tenant) IDs, role for new users (viewer/admin)
-  - Accepted only when the IdP proves the organisation: Google requires `email_verified` and a Workspace `hd` equal to the email domain; Microsoft requires the `tid` from the signature-validated ID token to be allow-listed (the unverified Entra `mail` attribute is never used; the UPN is)
+  - Accepted only when the IdP proves the organization: Google requires `email_verified` and a Workspace `hd` equal to the email domain; Microsoft requires the `tid` from the signature-validated ID token to be allow-listed (the unverified Entra `mail` attribute is never used; the UPN is)
   - Identity is matched by provider subject ID first, then linked to an existing account by email; otherwise a user is created just-in-time. An account linked to one identity is never re-linked to another.
   - SSO sessions satisfy a tenant's "require 2FA" setting (the IdP does the second factor)
   - Buttons appear only for providers with credentials configured
 
 ### Public site and account requests
 - Look: public and invitation pages share `partials/site-tokens.blade.php` (colours, type, form controls; light and dark). The panels add `filament/panel-theme.blade.php` on top of Filament's prebuilt CSS. Both are inline: there is no front-end build step. When the public site is on, the tenant sign-in page links to `/request-account`.
+- `WWW_HOST` (optional; set by the installer when `APP_HOST` is a bare domain) is redirected to `APP_HOST` by Caddy with a permanent redirect that keeps the path.
 - Off unless `PUBLIC_SITE_ENABLED=true`; otherwise `/` redirects to `/app` and the request pages return 404.
 - `/`: public page (no sign-in) with a script-free demo of what each DMARC policy does to real and fake mail, and common questions, explaining that email security basics should be easy and free, what the service does, how to request an account, the free hosting limit (`PUBLIC_SITE_FREE_MONTHLY_EMAILS`, default 10,000 emails a month) and a link to the GitHub repository (`PUBLIC_SITE_REPO_URL`) for anyone sending more who should self-host. It states that the free service doesn't include tech support.
-- `/request-account`: name, email, organisation, domains, optional message, and a required confirmation that the domains send no more than the free limit. Promises review within `PUBLIC_SITE_REVIEW_HOURS` (default 48).
+- `/request-account`: name, email, organization, domains, optional message, and a required confirmation that the domains send no more than the free limit. Promises review within `PUBLIC_SITE_REVIEW_HOURS` (default 48).
   - Abuse controls: Turnstile (below), 5 submissions per 10 minutes per IP, a hidden honeypot field (silently ignored), and one pending request per email address (resubmitting doesn't add another). Nothing is emailed to the requester at submission, so the form can't be used to send mail to arbitrary addresses.
   - Cloudflare Turnstile when `TURNSTILE_SITE_KEY`/`TURNSTILE_SECRET_KEY` are set: the token is verified server-side (`siteverify`, 5 s timeout) and must carry the form's action (`account-request`). Fails closed: a missing/invalid token or Cloudflare being unreachable rejects the submission with a "try again" message. `dmarc:install` warns when the public site is on without Turnstile keys.
   - Super-admins get an in-app notification and a queued email for each new request.
 - **Admin → Account requests** (`account_requests` table): pending/approved/rejected, filtered to pending by default, with a navigation badge.
-  - **Approve**: creates the tenant (name = organisation, unique slug) and issues an owner invitation to the requester (the normal invitation flow, §8 Invitations). The requester adds domains themselves via the setup wizard. Invitation emails for organisations created this way (including later team invitations) say the free service doesn't include tech support.
+  - **Approve**: creates the tenant (name = organization, unique slug) and issues an owner invitation to the requester (the normal invitation flow, §8 Invitations). The requester adds domains themselves via the setup wizard. Invitation emails for organizations created this way (including later team invitations) say the free service doesn't include tech support.
   - **Decline**: optionally emails the requester, with an optional note and a link to the self-hosting instructions.
   - Both are audited (`account_request.approved` / `account_request.rejected`) and refuse a request that was already reviewed (row lock against double approval).
 
 ### Audit log
-- Recorded automatically for user-initiated changes to: domains, sender classifications, notification channels, alert settings, organisation settings, known senders, team memberships, invitations, users (incl. 2FA enabled/disabled), and manual alert resolution. Also: sign-ins, failed sign-ins, password resets, invitation acceptance, impersonation start/end, account request approval/decline.
+- Recorded automatically for user-initiated changes to: domains, sender classifications, notification channels, alert settings, organization settings, known senders, team memberships, invitations, users (incl. 2FA enabled/disabled), and manual alert resolution. Also: sign-ins, failed sign-ins, password resets, invitation acceptance, impersonation start/end, account request approval/decline.
 - Changes made by the system (DNS scanner, report import, scheduled jobs) are not recorded; only allow-listed fields are diffed. Secrets (webhook config, passwords, TOTP seeds) are recorded as "changed" without values.
 - Each entry: when, actor, impersonator, tenant, action, description, before/after changes, IP, user agent.
 - Tenants see their own entries (Settings → Activity, owners/admins); super-admins see everything (Admin → Audit log). Entries are never editable.

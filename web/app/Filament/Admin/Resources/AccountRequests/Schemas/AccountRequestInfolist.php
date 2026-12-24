@@ -15,7 +15,7 @@ class AccountRequestInfolist
     {
         return $schema->components([
             Section::make()->columns(2)->columnSpanFull()->schema([
-                TextEntry::make('organisation'),
+                TextEntry::make('organisation')->label('Organization'),
                 TextEntry::make('status')->badge()
                     ->formatStateUsing(fn (string $state) => AccountRequest::STATUSES[$state] ?? $state)
                     ->color(fn (string $state) => AccountRequestsTable::statusColor($state)),
@@ -27,7 +27,7 @@ class AccountRequestInfolist
                 TextEntry::make('ip')->label('IP address')->placeholder('—'),
                 TextEntry::make('reviewed_at')->label('Reviewed')->dateTime()->placeholder('Not yet')
                     ->helperText(fn (AccountRequest $r) => $r->reviewer ? 'by '.$r->reviewer->name : null),
-                TextEntry::make('tenant.name')->label('Organisation created')->placeholder('—')
+                TextEntry::make('tenant.name')->label('Organization created')->placeholder('—')
                     ->url(fn (AccountRequest $r) => $r->tenant ? TenantResource::getUrl('edit', ['record' => $r->tenant]) : null),
             ]),
         ]);

@@ -167,7 +167,7 @@
             </div>
             <div>
                 <h3>See who sends as you</h3>
-                <p>We collect the reports mailbox providers send every day and turn them into a list of services you'll recognise.</p>
+                <p>We collect the reports mailbox providers send every day and turn them into a list of services you'll recognize.</p>
                 <div class="sample"><strong>Mailchimp</strong><span class="tag pass">Passing</span><span class="muted">610 emails</span></div>
             </div>
             <div>

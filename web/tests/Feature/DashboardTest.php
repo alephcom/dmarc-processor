@@ -145,7 +145,7 @@ class DashboardTest extends TestCase
 
         Livewire::test(DomainSourcesTable::class, ['record' => $this->domain, 'days' => 30])
             ->mountTableAction('details', $shady)
-            ->assertMountedActionModalSee(['If you don\'t recognise this sender, mark it as suspicious', 'spoof.example']);
+            ->assertMountedActionModalSee(['If you don\'t recognize this sender, mark it as suspicious', 'spoof.example']);
     }
 
     public function test_tenant_dashboard_only_shows_own_domains(): void
