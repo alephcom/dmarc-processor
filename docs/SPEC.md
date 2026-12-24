@@ -110,8 +110,9 @@ A receive-only SMTP server. It does not relay mail, deliver it locally or send a
 1. `/internal/ingest` verifies the HMAC, stores the raw `.eml` (gzip-compressed) in `storage/raw/`, creates an `inbound_messages` row and dispatches `ParseInboundMessage`.
 2. **Parsing**
    - Extract attachments: `.xml`, `.xml.gz`, `.zip` (also a bare gzip/zip body)
-   - Safety: XXE disabled; limit on decompressed size (50 MB) and ratio (zip-bomb guard); max 1 XML file per zip
-   - Validate against the RFC 7489 aggregate schema, tolerating common real-world deviations (e.g. Microsoft/Yahoo quirks)
+   - Safety: XXE disabled; limit on decompressed size (50 MB per message, all attachments together) and ratio (zip-bomb guard); max 1 XML file per zip, 20 report attachments, 100 MIME parts, 256 KB of headers per part and 200-byte MIME boundaries
+   - Validate against the RFC 7489 aggregate schema, tolerating common real-world deviations (e.g. Microsoft/Yahoo quirks, missing optional elements)
+   - Reject implausible values: a date range before 2012, ending before it begins or more than 2 days in the future, or more than 1 billion messages
    - Deduplicate on `(reporter_org, report_id, policy_domain)`
    - **Domain match:** the report's `policy_published/domain` must equal the token's domain, or be a subdomain of it. Otherwise the message is quarantined for admin review. This blocks a tenant's token from being used to inject data for another domain.
 3. Records are inserted in bulk. Unseen source IPs are queued for enrichment (rDNS, ASN, known-sender match) (M6).
@@ -236,6 +237,7 @@ Charts show messages passing vs failing DMARC as stacked bars (daily; weekly for
   - Reporter breakdown (Google, Microsoft, Yahoo…)
   - **Raw reports** (Domain → Raw reports): every report received, newest first, filterable by reporter; per report the individual records (source IP, count, disposition, DKIM/SPF results and alignment, header from; largest 500 shown) and a download of the original XML, re-extracted from the stored raw message (only the XML, never the email). Same access as the domain page.
 - **CSV export** on the domain tables (dashboard and MSP overview), senders and raw reports: the rows the table shows (search, filters, sort) with its visible columns, up to 20,000 rows. Cells starting with `= + - @` are prefixed with `'` so report-supplied text can't run as a spreadsheet formula.
+- `openspout/openspout` (Filament's XLSX dependency) is left out via `replace` in `web/composer.json`: CSV export is our own code, and the package carried a security advisory. Before using Filament's `ExportAction`, `ImportAction` or an `Exporter`/`Importer`, remove that entry and run `composer update`.
 - **Source drill-down:** IPs, rDNS, header_from/envelope_from pairs, DKIM selectors seen, failing reasons, and suggested fixes (e.g. "Add `include:sendgrid.net` to SPF", "Enable DKIM signing in Mailchimp")
 
 ### Sender identification
@@ -358,6 +360,7 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
   - Reachable only on the Docker network (blocked at Caddy)
   - HMAC-signed with a timestamp (±5 min) to prevent replay
 - XML parsing is hardened (no external entities, size/depth limits)
+- Outgoing mail uses Laravel's secured Markdown encoding, so text from requests, organisations or reports can't become a link
 - Secrets are stored encrypted: notification channel config (webhook URLs and secrets, email recipients), SSO client secrets, TOTP seeds
 - Tenant-supplied webhook URLs can't reach internal services (see Notification channels)
 - Behind Caddy: the app trusts `X-Forwarded-Proto/For/Port` from the proxy hop (the web container isn't published; Caddy discards client-supplied forwarding headers) but never `X-Forwarded-Host`. Generated URLs are forced to `https` when `APP_URL` is https, and session cookies are `Secure`.

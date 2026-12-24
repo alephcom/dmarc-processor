@@ -15,6 +15,9 @@
         "maxmind-db/reader": "^1.15",
         "socialiteproviders/microsoft": "^4.10"
     },
+    "replace": {
+        "openspout/openspout": "*"
+    },
     "require-dev": {
         "fakerphp/faker": "^1.23",
         "laravel/pail": "^1.2.5",

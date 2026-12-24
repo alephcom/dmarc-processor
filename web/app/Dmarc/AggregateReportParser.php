@@ -18,6 +18,15 @@ class AggregateReportParser
 
     public const MAX_RECORDS = 200_000;
 
+    /** Total messages per report. Keeps sums well inside the unsigned 32-bit count columns. */
+    public const MAX_MESSAGES = 1_000_000_000;
+
+    /** Reports can't predate DMARC itself. */
+    private const EARLIEST_DATE = 1_325_376_000; // 2012-01-01 UTC
+
+    /** Allowance for a reporter whose clock or period end runs ahead of ours. */
+    private const FUTURE_SLACK_SECONDS = 2 * 86400;
+
     public function parse(string $xml): AggregateReport
     {
         if (strlen($xml) > self::MAX_XML_BYTES) {
@@ -56,10 +65,14 @@ class AggregateReportParser
 
         $orgName = $this->text($meta->org_name);
         $reportId = $this->text($meta->report_id);
-        $begin = $this->text($meta->date_range->begin);
-        $end = $this->text($meta->date_range->end);
+        $begin = $this->text($meta->date_range?->begin);
+        $end = $this->text($meta->date_range?->end);
         if ($orgName === null || $reportId === null || ! ctype_digit((string) $begin) || ! ctype_digit((string) $end)) {
             throw new ReportParseException('report_metadata is missing org_name, report_id or a valid date_range');
+        }
+
+        if ((int) $begin < self::EARLIEST_DATE || (int) $end < (int) $begin || (int) $end > CarbonImmutable::now()->getTimestamp() + self::FUTURE_SLACK_SECONDS) {
+            throw new ReportParseException('report_metadata has an implausible date_range');
         }
 
         $domain = $this->text($policyNode->domain);
@@ -79,12 +92,17 @@ class AggregateReportParser
         );
 
         $records = [];
+        $messages = 0;
         foreach ($root->record as $rec) {
             if (count($records) >= self::MAX_RECORDS) {
                 throw new ReportParseException('Report has too many records');
             }
             $record = $this->parseRecord($rec);
             if ($record !== null) {
+                $messages += $record->count;
+                if ($messages > self::MAX_MESSAGES) {
+                    throw new ReportParseException('Report message count is implausibly large');
+                }
                 $records[] = $record;
             }
         }
@@ -112,18 +130,18 @@ class AggregateReportParser
     private function parseRecord(SimpleXMLElement $rec): ?ReportRecord
     {
         $row = $rec->row;
-        $ip = $this->text($row->source_ip);
+        $ip = $this->text($row?->source_ip);
         if ($ip === null || filter_var($ip, FILTER_VALIDATE_IP) === false) {
             return null; // skip unusable rows rather than failing the whole report
         }
-        $count = (int) ($this->text($row->count) ?? 0);
+        $count = (int) ($this->text($row?->count) ?? 0);
         if ($count <= 0) {
             return null;
         }
-        $pe = $row->policy_evaluated;
+        $pe = $row?->policy_evaluated;
 
         $reasons = [];
-        foreach ($pe->reason as $r) {
+        foreach ($pe?->reason ?? [] as $r) {
             $type = $this->text($r->type);
             if ($type !== null) {
                 $reasons[] = ['type' => strtolower($type), 'comment' => $this->text($r->comment)];
@@ -131,7 +149,7 @@ class AggregateReportParser
         }
 
         $dkim = [];
-        foreach ($rec->auth_results->dkim as $d) {
+        foreach ($rec->auth_results?->dkim ?? [] as $d) {
             $dom = $this->text($d->domain);
             if ($dom !== null) {
                 $dkim[] = [
@@ -142,7 +160,7 @@ class AggregateReportParser
             }
         }
         $spf = [];
-        foreach ($rec->auth_results->spf as $s) {
+        foreach ($rec->auth_results?->spf ?? [] as $s) {
             $dom = $this->text($s->domain);
             if ($dom !== null) {
                 $spf[] = [
@@ -154,17 +172,17 @@ class AggregateReportParser
         }
 
         $ids = $rec->identifiers;
-        $headerFrom = $this->text($ids->header_from) ?? '';
+        $headerFrom = $this->text($ids?->header_from) ?? '';
 
         return new ReportRecord(
             sourceIp: inet_ntop(inet_pton($ip)), // canonical form
             count: $count,
-            disposition: $this->enum($pe->disposition, ['none', 'quarantine', 'reject'], 'none'),
-            dkimAligned: strtolower($this->text($pe->dkim) ?? '') === 'pass',
-            spfAligned: strtolower($this->text($pe->spf) ?? '') === 'pass',
+            disposition: $this->enum($pe?->disposition, ['none', 'quarantine', 'reject'], 'none'),
+            dkimAligned: strtolower($this->text($pe?->dkim) ?? '') === 'pass',
+            spfAligned: strtolower($this->text($pe?->spf) ?? '') === 'pass',
             headerFrom: strtolower(rtrim($headerFrom, '.')),
-            envelopeFrom: ($ef = $this->text($ids->envelope_from)) !== null ? strtolower($ef) : null,
-            envelopeTo: ($et = $this->text($ids->envelope_to)) !== null ? strtolower($et) : null,
+            envelopeFrom: ($ef = $this->text($ids?->envelope_from)) !== null ? strtolower($ef) : null,
+            envelopeTo: ($et = $this->text($ids?->envelope_to)) !== null ? strtolower($et) : null,
             reasons: $reasons,
             dkimResults: $dkim,
             spfResults: $spf,
