@@ -7,6 +7,7 @@ use App\Models\Membership;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Contracts\Session\Session;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -58,7 +59,7 @@ class SsoLogin
 
         if ($linked) {
             $this->assertNotSuperAdmin($linked);
-            $tenants = $this->open($accepting, $linked, $email);
+            $tenants = $this->open($accepting, $linked, $id, $email);
             if ($tenants->isEmpty()) {
                 throw new SsoRejected('Single sign-on is no longer available for your account. Use your password, or "Forgot password?" to set one.');
             }
@@ -67,7 +68,7 @@ class SsoLogin
             return $linked;
         }
 
-        $tenants = $this->open($accepting, User::where('email', $email)->first(), $email);
+        $tenants = $this->open($accepting, User::where('email', $email)->first(), $id, $email);
         if ($tenants->isEmpty()) {
             throw new SsoRejected('Single sign-on isn\'t set up for your organisation. Sign in with your password, or ask your administrator for an invitation.');
         }
@@ -121,9 +122,13 @@ class SsoLogin
      * @param  Collection<int, Tenant>  $tenants
      * @return Collection<int, Tenant>
      */
-    private function open(Collection $tenants, ?User $user, string $email): Collection
+    private function open(Collection $tenants, ?User $user, SsoIdentity $id, string $email): Collection
     {
-        $excluded = DB::table('sso_exclusions')->whereIn('email', array_filter([$email, strtolower($user?->email ?? '')]))->pluck('tenant_id')->all();
+        // By subject as well as address: the address can change at the provider after a user is deleted here.
+        $excluded = DB::table('sso_exclusions')
+            ->whereIn('email', array_filter([$email, strtolower($user?->email ?? '')]))
+            ->orWhere(fn (Builder $q) => $q->where('sso_provider', $id->provider)->where('sso_id', $id->id))
+            ->pluck('tenant_id')->all();
         $member = $user ? Membership::where('user_id', $user->id)->pluck('tenant_id')->all() : [];
 
         return $tenants->filter(fn (Tenant $t) => in_array($t->id, $member) || ! in_array($t->id, $excluded))->values();

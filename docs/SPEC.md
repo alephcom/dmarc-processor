@@ -328,7 +328,7 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
   - Identity is matched by provider subject ID first, then linked to an existing account by email; otherwise a user is created just-in-time. An account linked to one identity is never re-linked to another.
   - SSO satisfies a tenant's "require 2FA" setting (the IdP does the second factor) only for tenants that accept that identity; other memberships still need TOTP
   - A user who has set up TOTP is asked for a code (or recovery code, 5 tries a minute) after the IdP, before being signed in
-  - Every SSO sign-in, linked accounts included, needs a tenant that currently accepts the identity. People removed from a tenant (or deleted) are remembered in `sso_exclusions` and not added again until they join some other way, e.g. a new invitation
+  - Every SSO sign-in, linked accounts included, needs a tenant that currently accepts the identity. People removed from a tenant (or deleted) are remembered in `sso_exclusions` (by email and provider subject ID, so a renamed account still matches) and not added again until they join some other way, e.g. a new invitation
   - Buttons appear only for providers with credentials configured
 
 ### Public site and account requests

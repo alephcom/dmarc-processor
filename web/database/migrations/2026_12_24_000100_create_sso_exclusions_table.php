@@ -13,8 +13,12 @@ return new class extends Migration
             $table->id();
             $table->foreignId('tenant_id')->constrained()->cascadeOnDelete();
             $table->string('email');
+            // The provider's stable subject ID, if the account was linked: still matches after an email change.
+            $table->string('sso_provider')->nullable();
+            $table->string('sso_id')->nullable();
             $table->timestamp('created_at')->nullable();
             $table->unique(['tenant_id', 'email']);
+            $table->index(['sso_provider', 'sso_id']);
         });
     }
 

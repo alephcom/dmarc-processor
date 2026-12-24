@@ -238,7 +238,12 @@ class SsoTest extends TestCase
     {
         app(SsoLogin::class)->resolve($this->google())->delete();
         $this->assertThrows(fn () => app(SsoLogin::class)->resolve($this->google()), SsoRejected::class);
+        // Same account at the provider under a new address is still the same person.
+        $this->assertThrows(fn () => app(SsoLogin::class)->resolve($this->google('renamed@acme.com')), SsoRejected::class);
         $this->assertSame(0, User::count());
+
+        // Someone else at the organisation is unaffected.
+        $this->assertSame('sam@acme.com', app(SsoLogin::class)->resolve($this->google('sam@acme.com', sub: 'g-456'))->email);
     }
 
     public function test_linked_users_cannot_sign_in_once_sso_is_turned_off(): void
