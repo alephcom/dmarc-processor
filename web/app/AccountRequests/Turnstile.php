@@ -13,13 +13,15 @@ class Turnstile
 
     public const ACTION = 'account-request';
 
+    public const CHECK_ACTION = 'domain-check';
+
     public static function enabled(): bool
     {
         return filled(config('services.turnstile.site_key')) && filled(config('services.turnstile.secret_key'));
     }
 
     /** Fails closed: if Cloudflare can't be reached, the submission is refused and the visitor can retry. */
-    public function verify(?string $token, ?string $ip): bool
+    public function verify(?string $token, ?string $ip, string $action = self::ACTION): bool
     {
         if (blank($token) || strlen($token) > 2048) {
             return false;
@@ -37,6 +39,6 @@ class Turnstile
         }
 
         // The token must be for our widget's action, so a token solved on another page can't be reused here.
-        return $res->ok() && $res->json('success') === true && $res->json('action') === self::ACTION;
+        return $res->ok() && $res->json('success') === true && $res->json('action') === $action;
     }
 }

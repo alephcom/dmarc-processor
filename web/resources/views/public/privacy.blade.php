@@ -40,7 +40,7 @@
             <li>Your IP address and browser user agent, to help prevent spam and abuse</li>
         </ul>
         @if (\App\AccountRequests\Turnstile::enabled())
-            <p>The request form uses Cloudflare Turnstile to block automated spam.</p>
+            <p>The domain check tool and account request form use Cloudflare Turnstile to block automated abuse.</p>
         @endif
 
         <h2>Accounts &amp; DMARC reports</h2>

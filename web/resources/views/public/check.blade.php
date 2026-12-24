@@ -18,12 +18,16 @@
 @section('title', ($domain ? "{$domain} · " : '').'Check your domain · '.$brand)
 
 @push('head')
+@if (\App\AccountRequests\Turnstile::enabled())
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+@endif
 <style>
     .check-page { padding: clamp(40px, 6vw, 72px) 0; }
     .check-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; max-width: 680px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
     .check-form .field { flex: 1 1 280px; }
     .check-form label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .check-form .button { flex: none; }
+    .check-form .turnstile { flex: 1 0 100%; min-height: 65px; }
     .problems { background: var(--danger-soft); color: var(--danger); border-radius: 10px; padding: 14px 16px; margin-top: 20px; max-width: 680px; font-weight: 600; }
 
     .results { margin-top: 36px; display: grid; gap: 20px; }
@@ -67,12 +71,18 @@
         <h1>Check your domain</h1>
         <p class="intro">See your current public DMARC and SPF records, no sign-in required. We only read public DNS — nothing is stored.</p>
 
-        <form class="check-form" method="get" action="{{ route('public.check') }}" role="search">
+        <form class="check-form" method="post" action="{{ route('public.check.run') }}" role="search">
+            @csrf
             <div class="field">
                 <label for="domain">Domain name</label>
                 <input type="text" id="domain" name="domain" value="{{ $input }}" placeholder="example.com" autocapitalize="none" spellcheck="false" autocomplete="off" required @if($error) aria-invalid="true" aria-describedby="domain-error" @endif>
             </div>
             <button class="button" type="submit">Check records</button>
+            @if (\App\AccountRequests\Turnstile::enabled())
+                <div class="turnstile">
+                    <div class="cf-turnstile" data-sitekey="{{ config('services.turnstile.site_key') }}" data-action="{{ \App\AccountRequests\Turnstile::CHECK_ACTION }}" data-theme="auto"></div>
+                </div>
+            @endif
         </form>
 
         @if ($error)

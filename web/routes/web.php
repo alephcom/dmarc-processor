@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PublicSiteController::class, 'home'])->name('public.home');
 Route::get('check', [PublicSiteController::class, 'check'])->name('public.check');
+Route::post('check', [PublicSiteController::class, 'runCheck'])->middleware('throttle:30,1')->name('public.check.run');
 Route::get('privacy', [PublicSiteController::class, 'privacy'])->name('public.privacy');
 Route::get('request-account', [PublicSiteController::class, 'create'])->name('public.request');
 Route::get('request-account/thanks', [PublicSiteController::class, 'requested'])->name('public.requested');

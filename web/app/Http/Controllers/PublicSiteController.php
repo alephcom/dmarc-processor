@@ -29,6 +29,42 @@ class PublicSiteController
         $this->ensureEnabled();
 
         $raw = (string) $request->query('domain', '');
+
+        // When Turnstile is enabled, GET only pre-fills the field so checks cannot bypass verification.
+        if (Turnstile::enabled() || trim($raw) === '') {
+            return view('public.check', [
+                'input' => $raw,
+                'domain' => null,
+                'dmarc' => null,
+                'spf' => null,
+                'error' => null,
+            ]);
+        }
+
+        return $this->performCheck($request, $raw, $dmarc, $spf);
+    }
+
+    public function runCheck(Request $request, DmarcAnalyzer $dmarc, SpfAnalyzer $spf, Turnstile $turnstile): View
+    {
+        $this->ensureEnabled();
+
+        $raw = (string) $request->input('domain', '');
+
+        if (Turnstile::enabled() && ! $turnstile->verify($request->input('cf-turnstile-response'), $request->ip(), Turnstile::CHECK_ACTION)) {
+            return view('public.check', [
+                'input' => $raw,
+                'domain' => null,
+                'dmarc' => null,
+                'spf' => null,
+                'error' => 'We couldn\'t confirm you\'re a person. Please try again.',
+            ]);
+        }
+
+        return $this->performCheck($request, $raw, $dmarc, $spf);
+    }
+
+    private function performCheck(Request $request, string $raw, DmarcAnalyzer $dmarc, SpfAnalyzer $spf): View
+    {
         $domain = null;
         $dmarcResult = null;
         $spfResult = null;

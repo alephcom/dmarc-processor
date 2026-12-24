@@ -139,6 +139,42 @@ class PublicSiteTest extends TestCase
             ->assertSee('Please enter a domain name like example.com.');
     }
 
+    public function test_public_domain_check_requires_turnstile_when_configured(): void
+    {
+        $this->enable();
+        $this->enableTurnstile();
+        $dns = (new ArrayResolver)
+            ->set('_dmarc.example.org', 'TXT', ['v=DMARC1; p=reject'])
+            ->set('example.org', 'TXT', ['v=spf1 -all']);
+        $this->app->instance(Resolver::class, $dns);
+
+        $this->get('/check?domain=example.org')
+            ->assertOk()
+            ->assertSee('challenges.cloudflare.com/turnstile/v0/api.js', false)
+            ->assertSee('data-action="domain-check"', false)
+            ->assertDontSee('p=reject');
+
+        Http::fake(['challenges.cloudflare.com/*' => Http::sequence()
+            ->push(['success' => true, 'action' => 'account-request'])
+            ->push(['success' => true, 'action' => 'domain-check'])]);
+
+        $this->post('/check', ['domain' => 'example.org'])
+            ->assertOk()
+            ->assertSee("We couldn't confirm you're a person")
+            ->assertDontSee('p=reject');
+
+        $this->post('/check', ['domain' => 'example.org', 'cf-turnstile-response' => 'wrong-action'])
+            ->assertOk()
+            ->assertSee("We couldn't confirm you're a person")
+            ->assertDontSee('p=reject');
+
+        $this->post('/check', ['domain' => 'example.org', 'cf-turnstile-response' => 'good-token'])
+            ->assertOk()
+            ->assertSee('p=reject');
+
+        Http::assertSentCount(2);
+    }
+
     public function test_normalizes_and_validates_requested_domains(): void
     {
         $this->enable();
