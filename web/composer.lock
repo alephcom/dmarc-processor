@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2539dc10f9789ae57f1eb235b87654b8",
+    "content-hash": "a437a84e1b254e0213fa32bbf969f651",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -5818,16 +5818,16 @@
         },
         {
             "name": "socialiteproviders/microsoft",
-            "version": "4.14.1",
+            "version": "5.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/SocialiteProviders/Microsoft.git",
-                "reference": "7e270e8bcc0916c66954011c1579848b602ecb1b"
+                "reference": "5079be92eec88ba9455e8d9390b18c35640fa4b6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/SocialiteProviders/Microsoft/zipball/7e270e8bcc0916c66954011c1579848b602ecb1b",
-                "reference": "7e270e8bcc0916c66954011c1579848b602ecb1b",
+                "url": "https://api.github.com/repos/SocialiteProviders/Microsoft/zipball/5079be92eec88ba9455e8d9390b18c35640fa4b6",
+                "reference": "5079be92eec88ba9455e8d9390b18c35640fa4b6",
                 "shasum": ""
             },
             "require": {
@@ -5864,7 +5864,7 @@
                 "issues": "https://github.com/socialiteproviders/providers/issues",
                 "source": "https://github.com/socialiteproviders/providers"
             },
-            "time": "2026-12-13T06:18:48+00:00"
+            "time": "2026-12-19T10:06:32+00:00"
         },
         {
             "name": "spatie/invade",
@@ -11440,5 +11440,5 @@
         "php": "^8.3"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.9.0"
 }
