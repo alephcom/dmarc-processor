@@ -18,10 +18,26 @@ class ReportExtractor
 
     public const MAX_DEPTH = 5;
 
+    /** MIME entities per message, attachments included. Real report emails have a handful. */
+    public const MAX_PARTS = 100;
+
+    public const MAX_ATTACHMENTS = 20;
+
+    public const MAX_HEADER_BYTES = 256 * 1024;
+
+    private const MAX_BOUNDARY_BYTES = 200;
+
+    private int $parts = 0;
+
+    /** Decompressed XML held so far: MAX_DECOMPRESSED_BYTES applies to the whole message. */
+    private int $bytes = 0;
+
     /** @return list<array{filename: ?string, xml: string}> */
     public function extract(string $raw): array
     {
         $out = [];
+        $this->parts = 0;
+        $this->bytes = 0;
         $this->walk($raw, 0, $out);
 
         return $out;
@@ -32,6 +48,9 @@ class ReportExtractor
     {
         if ($depth > self::MAX_DEPTH) {
             return;
+        }
+        if (++$this->parts > self::MAX_PARTS) {
+            throw new ReportParseException('Message has too many MIME parts');
         }
         [$headers, $body] = $this->splitEntity($entity);
         [$type, $params] = $this->parseHeaderValue($headers['content-type'] ?? 'text/plain');
@@ -62,6 +81,13 @@ class ReportExtractor
         }
 
         foreach ($this->decodeArchive($kind, $content) as $xml) {
+            if (count($out) >= self::MAX_ATTACHMENTS) {
+                throw new ReportParseException('Message has too many report attachments');
+            }
+            $this->bytes += strlen($xml);
+            if ($this->bytes > self::MAX_DECOMPRESSED_BYTES) {
+                throw new ReportParseException('Attachments exceed the total size limit');
+            }
             $out[] = ['filename' => $filename, 'xml' => $xml];
         }
     }
@@ -76,6 +102,9 @@ class ReportExtractor
         if ($pos === false || ($lfPos !== false && $lfPos < $pos)) {
             $pos = $lfPos;
             $sepLen = 2;
+        }
+        if (($pos === false ? strlen($entity) : $pos) > self::MAX_HEADER_BYTES) {
+            throw new ReportParseException('Message headers exceed size limit');
         }
         if ($pos === false) {
             return [$this->parseHeaders($entity), ''];
@@ -127,31 +156,37 @@ class ReportExtractor
         return [$main, $params];
     }
 
-    /** @return list<string> */
+    /**
+     * Scans for delimiter lines rather than splitting the body into lines: a body that is mostly
+     * newlines would otherwise become millions of array entries.
+     *
+     * @return list<string>
+     */
     private function splitMultipart(string $body, string $boundary): array
     {
-        $delim = '--'.$boundary;
-        $parts = [];
-        $current = null; // null = still in the preamble
-        foreach (preg_split("/\r?\n/", $body) as $line) {
-            $trimmed = rtrim($line, " \t");
-            if ($trimmed === $delim.'--') {
-                break; // closing delimiter; ignore the epilogue
-            }
-            if ($trimmed === $delim) {
-                if ($current !== null) {
-                    $parts[] = implode("\r\n", $current);
-                }
-                $current = [];
-
-                continue;
-            }
-            if ($current !== null) {
-                $current[] = $line;
-            }
+        if (strlen($boundary) > self::MAX_BOUNDARY_BYTES) {
+            throw new ReportParseException('MIME boundary exceeds size limit');
         }
-        if ($current !== null && $current !== []) {
-            $parts[] = implode("\r\n", $current);
+        $pattern = '/^'.preg_quote('--'.$boundary, '/').'(--)?[ \t]*\r?$/m';
+        $parts = [];
+        $start = null; // null = still in the preamble
+        $offset = 0;
+        while (preg_match($pattern, $body, $m, PREG_OFFSET_CAPTURE, $offset) === 1) {
+            [$line, $pos] = $m[0];
+            if ($start !== null) {
+                // The line break before a delimiter belongs to the delimiter.
+                $parts[] = preg_replace('/\r?\n\z/', '', substr($body, $start, max(0, $pos - $start)));
+                if (count($parts) > self::MAX_PARTS) {
+                    throw new ReportParseException('Message has too many MIME parts');
+                }
+            }
+            if (isset($m[1])) {
+                return $parts; // closing delimiter; ignore the epilogue
+            }
+            $offset = $start = min(strlen($body), $pos + strlen($line) + 1);
+        }
+        if ($start !== null && $start < strlen($body)) {
+            $parts[] = substr($body, $start); // unterminated: keep what arrived
         }
 
         return $parts;
@@ -295,6 +330,6 @@ class ReportExtractor
 
     private function limitFor(int $compressed): int
     {
-        return (int) min(self::MAX_DECOMPRESSED_BYTES, max(1024 * 1024, $compressed * self::MAX_RATIO));
+        return (int) min(self::MAX_DECOMPRESSED_BYTES - $this->bytes, max(1024 * 1024, $compressed * self::MAX_RATIO));
     }
 }

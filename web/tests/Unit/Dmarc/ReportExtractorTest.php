@@ -99,4 +99,69 @@ class ReportExtractorTest extends TestCase
         $this->expectException(ReportParseException::class);
         (new ReportExtractor)->extract($mail);
     }
+
+    private function manyParts(int $count, string $type, string $payload): string
+    {
+        $part = "--b\r\nContent-Type: {$type}\r\nContent-Transfer-Encoding: base64\r\n\r\n".base64_encode($payload)."\r\n";
+
+        return "Content-Type: multipart/mixed; boundary=b\r\n\r\n".str_repeat($part, $count)."--b--\r\n";
+    }
+
+    public function test_rejects_attachments_that_together_exceed_the_size_limit(): void
+    {
+        // Each attachment is within its own limits (size and compression ratio); 60 MB in total is not.
+        // Random text keeps the ratio low: highly compressible filler would trip the ratio limit first.
+        $xml = '<?xml version="1.0"?><feedback>'.base64_encode(random_bytes(9 * 1024 * 512)).'</feedback>';
+        $gz = gzencode($xml, 1);
+        $this->assertCount(1, (new ReportExtractor)->extract($this->manyParts(1, 'application/gzip', $gz)));
+
+        $this->expectExceptionMessage('size limit');
+        (new ReportExtractor)->extract($this->manyParts(10, 'application/gzip', $gz));
+    }
+
+    public function test_rejects_too_many_attachments(): void
+    {
+        $this->expectExceptionMessage('too many report attachments');
+        (new ReportExtractor)->extract($this->manyParts(ReportExtractor::MAX_ATTACHMENTS + 1, 'text/xml', $this->xml));
+    }
+
+    public function test_rejects_too_many_mime_parts(): void
+    {
+        $this->expectExceptionMessage('too many MIME parts');
+        (new ReportExtractor)->extract($this->manyParts(ReportExtractor::MAX_PARTS + 1, 'text/plain', 'x'));
+    }
+
+    public function test_rejects_oversized_headers(): void
+    {
+        $this->expectExceptionMessage('headers exceed');
+        (new ReportExtractor)->extract(str_repeat("X-Pad: y\r\n", 40000)."\r\nbody");
+    }
+
+    public function test_rejects_an_oversized_boundary(): void
+    {
+        $boundary = str_repeat('b', 201);
+        $this->expectExceptionMessage('boundary');
+        (new ReportExtractor)->extract("Content-Type: multipart/mixed; boundary={$boundary}\r\n\r\n--{$boundary}--\r\n");
+    }
+
+    public function test_newline_heavy_body_does_not_exhaust_memory(): void
+    {
+        $mail = "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\n".str_repeat("\n", 4 * 1024 * 1024)."\r\n--b--\r\n";
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        $this->assertSame([], (new ReportExtractor)->extract($mail));
+        // Splitting into lines used well over 100 MB here.
+        $this->assertLessThan(40 * 1024 * 1024, memory_get_peak_usage() - $before);
+    }
+
+    public function test_limits_reset_between_messages(): void
+    {
+        $extractor = new ReportExtractor;
+        $mail = $this->manyParts(ReportExtractor::MAX_ATTACHMENTS, 'text/xml', $this->xml);
+        // 21 parts a time: without a reset, the fifth call would pass MAX_PARTS.
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertCount(ReportExtractor::MAX_ATTACHMENTS, $extractor->extract($mail));
+        }
+    }
 }
