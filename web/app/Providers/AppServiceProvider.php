@@ -9,6 +9,7 @@ use App\Dns\Resolver;
 use App\Dns\SystemResolver;
 use App\Intel\AsnDatabase;
 use App\Intel\MmdbAsnDatabase;
+use Illuminate\Mail\Markdown;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -41,6 +42,10 @@ class AppServiceProvider extends ServiceProvider
     {
         // One password rule for invitations, profile changes and password resets.
         Password::defaults(fn () => Password::min(12));
+
+        // Emails carry text from outside (account requests, organisation names, report data): escape
+        // Markdown link syntax in every {{ }} so it can't turn into a clickable link.
+        Markdown::withSecuredEncoding();
 
         // Generated links (share links, invitations, emails) always use the public scheme, even if
         // a request reached the app over the internal plain-HTTP hop.
