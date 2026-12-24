@@ -35,12 +35,20 @@ class TenantStatsOverview extends StatsOverviewWidget
 
         $all = $live === $domains->count();
 
+        $volume = StatTrends::volume('Messages (30 days)', $daily, $t['total'], $previous['total']);
+        $freeLimit = config('dmarc.public_site.enabled') ? (int) config('dmarc.public_site.free_monthly_emails') : 0;
+        if ($freeLimit > 0 && $t['total'] > $freeLimit) {
+            $volume->color('warning')
+                ->description('Over '.number_format($freeLimit).'/month free limit · Honour system; we may throttle in the future')
+                ->descriptionIcon(Heroicon::ExclamationTriangle);
+        }
+
         return [
             Stat::make('Domains', (string) $domains->count())
                 ->description($all ? 'All DMARC records live' : ($domains->count() - $live).' not set up yet')
                 ->descriptionIcon($all ? Heroicon::CheckCircle : Heroicon::ExclamationTriangle)
                 ->color($all ? 'success' : 'warning'),
-            StatTrends::volume('Messages (30 days)', $daily, $t['total'], $previous['total']),
+            $volume,
             StatTrends::passRate($daily, $t, $previous),
             Stat::make('Domains needing attention', (string) $below)
                 ->description('Below 98% passing')

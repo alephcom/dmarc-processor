@@ -332,4 +332,33 @@ class DashboardTest extends TestCase
             ->assertSee('Check the policy guide on 2 more domains')
             ->assertDontSee('Nothing needs your attention');
     }
+
+    public function test_volume_soft_warning_only_shows_when_public_site_enabled_and_over_limit(): void
+    {
+        $this->seedTraffic($this->domain);
+        $this->domain->forceFill(['first_report_at' => now()->subDays(2), 'dns_verified_at' => now()->subDays(2)])->save();
+        config(['dmarc.public_site.free_monthly_emails' => 100]);
+        $this->actAs(User::ROLE_VIEWER);
+
+        // Disabled by default (self-hosted): no warning even when over the configured limit (105 > 100).
+        Livewire::test(TenantStatsOverview::class)->assertDontSee('free limit');
+        Livewire::test(NextSteps::class)->assertDontSee('monthly limit');
+
+        // Enabled and over the limit (105 > 100): soft warning appears in both widgets.
+        config(['dmarc.public_site.enabled' => true]);
+        Livewire::test(TenantStatsOverview::class)
+            ->assertSee('Over 100/month free limit')
+            ->assertSee('Honour system; we may throttle in the future');
+        Livewire::test(NextSteps::class)
+            ->assertSee('Over the 100-email monthly limit')
+            ->assertSee('Your domains sent 105 emails in the last 30 days')
+            ->assertSee('honour system')
+            ->assertSee('reserve the right to begin throttling in the future')
+            ->assertSee('Self-host guide');
+
+        // At or under the limit (105 <= 105): no warning.
+        config(['dmarc.public_site.free_monthly_emails' => 105]);
+        Livewire::test(TenantStatsOverview::class)->assertDontSee('free limit');
+        Livewire::test(NextSteps::class)->assertDontSee('monthly limit');
+    }
 }

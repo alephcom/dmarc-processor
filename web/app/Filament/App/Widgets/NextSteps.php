@@ -51,6 +51,23 @@ class NextSteps extends Widget
         $tenantId = Filament::getTenant()?->getKey() ?? 0;
         $steps = [];
 
+        $freeLimit = config('dmarc.public_site.enabled') ? (int) config('dmarc.public_site.free_monthly_emails') : 0;
+        if ($freeLimit > 0) {
+            $allDomainIds = Domain::query()->where('tenant_id', $tenantId)->pluck('id')->all();
+            $total = $allDomainIds !== [] ? app(DomainStats::class)->totals($allDomainIds, 30)['total'] : 0;
+            if ($total > $freeLimit) {
+                $installUrl = rtrim((string) config('dmarc.public_site.repo_url'), '/').'/blob/main/docs/INSTALL.md';
+                $steps[] = [
+                    'icon' => 'heroicon-o-exclamation-triangle',
+                    'color' => 'warning',
+                    'title' => 'Over the '.number_format($freeLimit).'-email monthly limit',
+                    'text' => 'Your domains sent '.number_format($total).' emails in the last 30 days. This limit uses the honour system, though we reserve the right to begin throttling in the future.',
+                    'action' => 'Self-host guide',
+                    'url' => $installUrl,
+                ];
+            }
+        }
+
         $alerts = Alert::query()->open()->where('tenant_id', $tenantId)
             ->whereDoesntHave('domain', fn (Builder $q) => $q->where('status', Domain::STATUS_PAUSED))
             ->whereIn('severity', [Severity::CRITICAL, Severity::WARNING])->latest('opened_at')->get()
