@@ -62,18 +62,28 @@ class ViewDomain extends ViewRecord
                 fn () => route('reports.domain', ['domain' => $this->record, 'period' => $this->days]),
                 fn () => ShareLinks::domain($this->record, $this->days),
             ),
-            Action::make('rawReports')
-                ->label('Raw reports')
-                ->icon(Heroicon::OutlinedDocumentText)
-                ->color('gray')
-                ->url(fn (Domain $record) => DomainResource::getUrl('reports', ['record' => $record])),
             Action::make('setup')
-                ->label(fn (Domain $record) => $record->isOnboarding() ? 'Continue setup' : 'Setup wizard')
+                ->label('Continue setup')
                 ->icon(Heroicon::OutlinedSparkles)
-                ->color(fn (Domain $record) => $record->isOnboarding() ? 'primary' : 'gray')
+                ->color('primary')
                 ->url(fn (Domain $record) => DomainResource::getUrl('setup', ['record' => $record]))
-                ->visible(fn (Domain $record) => DomainResource::canEdit($record)),
-            EditAction::make()->color('gray'),
+                ->visible(fn (Domain $record) => $record->isOnboarding() && DomainResource::canEdit($record)),
+            ActionGroup::make([
+                Action::make('rawReports')
+                    ->label('Raw reports')
+                    ->icon(Heroicon::OutlinedDocumentText)
+                    ->url(fn (Domain $record) => DomainResource::getUrl('reports', ['record' => $record])),
+                Action::make('setupWizard')
+                    ->label('Setup wizard')
+                    ->icon(Heroicon::OutlinedSparkles)
+                    ->url(fn (Domain $record) => DomainResource::getUrl('setup', ['record' => $record]))
+                    ->visible(fn (Domain $record) => ! $record->isOnboarding() && DomainResource::canEdit($record)),
+                EditAction::make(),
+            ])
+                ->label('More')
+                ->icon(Heroicon::OutlinedEllipsisVertical)
+                ->button()
+                ->color('gray'),
         ];
     }
 

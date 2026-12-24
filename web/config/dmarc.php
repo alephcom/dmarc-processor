@@ -41,6 +41,7 @@ return [
         'free_monthly_emails' => (int) env('PUBLIC_SITE_FREE_MONTHLY_EMAILS', 10000),
         'review_hours' => (int) env('PUBLIC_SITE_REVIEW_HOURS', 48),
         'repo_url' => env('PUBLIC_SITE_REPO_URL', 'https://github.com/alephcom/dmarc-processor'),
+        'operator' => env('PUBLIC_SITE_OPERATOR', 'Aleph Communications Ltd.'),
     ],
 
     // Default retention for raw reports/records when a tenant doesn't override it.

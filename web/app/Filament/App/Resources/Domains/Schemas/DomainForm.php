@@ -30,7 +30,7 @@ class DomainForm
                 ->dehydrateStateUsing(fn (?string $state) => self::normalise($state))
                 ->regex(self::DOMAIN_REGEX)
                 ->unique(Domain::class, 'name', ignoreRecord: true)
-                ->validationMessages(['unique' => 'This domain is already being monitored. Contact your MSP if you think this is a mistake.']),
+                ->validationMessages(['unique' => 'This domain is already being monitored. Contact your administrator or support if you think this is a mistake.']),
             Select::make('target_policy')
                 ->label('Target policy')
                 ->options(['quarantine' => 'Quarantine', 'reject' => 'Reject (recommended)'])

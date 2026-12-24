@@ -9,7 +9,7 @@ class DmarcAnalyzer
 {
     public function __construct(private readonly Resolver $dns) {}
 
-    public function analyze(string $domain, string $ourRuaAddress): CheckResult
+    public function analyze(string $domain, ?string $ourRuaAddress = null): CheckResult
     {
         $name = '_dmarc.'.$domain;
         try {
@@ -75,8 +75,8 @@ class DmarcAnalyzer
                 $issues[] = Issue::error('invalid_rua', "\"{$uri}\" is not a valid rua address. Each one must look like mailto:someone@example.com.");
             }
         }
-        $hasOurs = in_array(strtolower($ourRuaAddress), $rec->ruaAddresses(), true);
-        if (! $hasOurs) {
+        $hasOurs = $ourRuaAddress !== null && in_array(strtolower($ourRuaAddress), $rec->ruaAddresses(), true);
+        if ($ourRuaAddress !== null && ! $hasOurs) {
             $issues[] = Issue::error('rua_missing', 'Reports are not being sent to us yet: our reporting address is not in the rua tag.', 'Publish the updated record from the setup wizard. It adds our address and keeps your existing settings.');
         }
 

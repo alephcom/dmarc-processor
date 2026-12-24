@@ -161,6 +161,10 @@ class SetupDomain extends Page
     public function rescan(bool $notify = true): void
     {
         if (! $this->throttle('scan', 3)) {
+            if ($notify) {
+                Notification::make()->title('Please wait a moment')->body('You can re-check DNS again shortly.')->warning()->send();
+            }
+
             return;
         }
         app(DomainScanner::class)->scan($this->record);
@@ -173,6 +177,10 @@ class SetupDomain extends Page
     public function verifyNow(bool $notify): void
     {
         if (! $this->throttle('verify', 6)) {
+            if ($notify) {
+                Notification::make()->title('Please wait a moment')->body('You can check again shortly.')->warning()->send();
+            }
+
             return;
         }
         $wasVerified = $this->record->dns_verified_at !== null;

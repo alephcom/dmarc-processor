@@ -3,7 +3,9 @@
 @php
     $limit = number_format(config('dmarc.public_site.free_monthly_emails'));
     $repo = config('dmarc.public_site.repo_url');
+    $installUrl = rtrim($repo, '/').'/blob/main/docs/INSTALL.md';
     $hours = config('dmarc.public_site.review_hours');
+    $operator = config('dmarc.public_site.operator') ?: (config('dmarc.brand_name') ?: config('app.name'));
     // Example figures for the illustration only.
     $senders = [
         ['Google Workspace', '1,842', 'pass', 'Passing'],
@@ -71,6 +73,24 @@
     .path span { border-top: 5px solid var(--line); padding-top: 6px; color: var(--muted); }
     .path .done { border-color: var(--accent); color: var(--ink); }
 
+    .preview { margin-top: 48px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 44px rgba(5, 47, 74, .10); }
+    .preview-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 14px 24px; background: var(--tint); border-bottom: 1px solid var(--line); font-size: 14px; }
+    .preview-bar strong { color: var(--ink); font-weight: 600; }
+    .preview-bar span { color: var(--muted); }
+    .preview-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+    .preview-kpis > div { padding: 20px 24px; border-right: 1px solid var(--line); }
+    .preview-kpis > div:last-child { border-right: 0; }
+    .preview-kpis small { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    .preview-kpis strong { font-size: clamp(22px, 2.6vw, 28px); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .preview-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .preview-table th, .preview-table td { padding: 12px 24px; text-align: left; border-bottom: 1px solid var(--line); }
+    .preview-table tr:last-child td { border-bottom: 0; }
+    .preview-table th { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .preview-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .rate { display: inline-flex; align-items: center; gap: 10px; justify-content: flex-end; }
+    .rate-bar { width: 72px; height: 8px; border-radius: 99px; background: var(--bad-soft); overflow: hidden; display: block; }
+    .rate-bar i { display: block; height: 100%; background: var(--good); border-radius: 99px; }
+
     .steps { list-style: none; padding: 0; margin: 36px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; counter-reset: step; }
     .steps li { counter-increment: step; }
     .steps li::before { content: counter(step); display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 16px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 18px; }
@@ -85,15 +105,24 @@
     .faq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 32px 64px; }
     .faq details { border-top: 1px solid var(--line); }
     .faq details:last-child { border-bottom: 1px solid var(--line); }
-    .faq summary { cursor: pointer; font-weight: 600; font-size: 17px; padding: 18px 0; }
-    .faq details p { color: var(--muted); max-width: 66ch; }
+    .faq summary { list-style: none; cursor: pointer; font-weight: 600; font-size: 17px; padding: 18px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary::after { content: "+"; flex: none; font-size: 22px; font-weight: 400; line-height: 1; color: var(--muted); transition: transform .15s ease; }
+    .faq details[open] summary::after { content: "−"; color: var(--accent); }
+    .faq details p { color: var(--muted); max-width: 66ch; margin-top: 0; }
 
     @media (max-width: 860px) {
         .hero .wrap, .features, .steps, .hosting, .faq { grid-template-columns: minmax(0, 1fr); }
         .faq { gap: 8px; }
     }
+    @media (max-width: 640px) {
+        .preview-kpis { grid-template-columns: minmax(0, 1fr); }
+        .preview-kpis > div { border-right: 0; border-bottom: 1px solid var(--line); padding: 16px 20px; }
+        .preview-kpis > div:last-child { border-bottom: 0; }
+        .preview-table th, .preview-table td { padding: 10px 16px; }
+        .rate-bar { display: none; }
+    }
     @media (max-width: 560px) {
-        .wrap { padding: 0 18px; }
         .demo { gap: 6px; }
         .demo > label { padding: 12px 8px; text-align: center; font-size: 15px; }
         .demo > label code { font-size: 12px; }
@@ -113,9 +142,9 @@
             <p class="lead">Anyone can send email that pretends to come from your domain. We show you who does, help you fix the senders that are really yours, and guide you to blocking the rest.</p>
             <div class="actions">
                 <a class="button" href="{{ route('public.request') }}">Request a free account</a>
-                <a class="button secondary" href="#policy">See how it works</a>
+                <a class="button secondary" href="{{ route('public.check') }}">Check your domain</a>
             </div>
-            <p class="terms">Free for up to {{ $limit }} emails a month. Open source.</p>
+            <p class="terms">Free for up to {{ $limit }} emails a month. Open source. Operated by {{ $operator }}.</p>
         </div>
         <div class="senders" role="group" aria-label="Example list of senders using a domain">
             <header><span>Who sends as your domain</span><small>Example, last 30 days</small></header>
@@ -181,6 +210,48 @@
                 <div class="sample"><div class="path"><span class="done">Monitor</span><span class="done">Quarantine</span><span>Reject</span></div></div>
             </div>
         </div>
+        <figure class="preview" aria-label="Example dashboard showing DMARC pass rates and sending sources">
+            <div class="preview-bar">
+                <strong>example.org · Last 30 days</strong>
+                <span>Example dashboard preview</span>
+            </div>
+            <div class="preview-kpis">
+                <div><small>Messages seen</small><strong>2,585</strong></div>
+                <div><small>DMARC pass rate</small><strong>94.9%</strong></div>
+                <div><small>Current policy</small><strong>p=quarantine</strong></div>
+            </div>
+            <table class="preview-table">
+                <thead>
+                    <tr>
+                        <th>Source</th>
+                        <th class="num">Messages</th>
+                        <th class="num">Pass rate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Google Workspace</strong></td>
+                        <td class="num">1,842</td>
+                        <td class="num"><span class="rate"><span class="rate-bar" aria-hidden="true"><i style="width: 100%"></i></span>100%</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Mailchimp</strong></td>
+                        <td class="num">610</td>
+                        <td class="num"><span class="rate"><span class="rate-bar" aria-hidden="true"><i style="width: 100%"></i></span>100%</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Your website</strong></td>
+                        <td class="num">96</td>
+                        <td class="num"><span class="rate"><span class="rate-bar" aria-hidden="true"><i style="width: 0%"></i></span>0%</span></td>
+                    </tr>
+                    <tr>
+                        <td><strong>Unknown server</strong></td>
+                        <td class="num">37</td>
+                        <td class="num"><span class="rate"><span class="rate-bar" aria-hidden="true"><i style="width: 0%"></i></span>0%</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </figure>
     </div>
 </section>
 
@@ -206,7 +277,7 @@
                     <li>For domains that send <strong>up to {{ $limit }} emails a month</strong></li>
                     <li>Small businesses, charities, clubs, schools and individuals</li>
                     <li>Nothing to install</li>
-                    <li>The free service <strong>doesn't include tech support</strong>. The wizard explains each step, and the documentation is <a href="{{ $repo }}">on GitHub</a>.</li>
+                    <li>The free service <strong>doesn't include tech support</strong>. The wizard explains each step, and the documentation is <a href="{{ $installUrl }}">on GitHub</a>.</li>
                 </ul>
                 <a class="button" href="{{ route('public.request') }}">Request a free account</a>
             </div>
@@ -217,7 +288,7 @@
                     <li>Free and open source</li>
                     <li>Runs on your own server with Docker, using a guided installer</li>
                 </ul>
-                <a class="button secondary" href="{{ $repo }}">Self-host from GitHub</a>
+                <a class="button secondary" href="{{ $installUrl }}">Self-host guide</a>
             </div>
         </div>
     </div>
@@ -243,6 +314,18 @@
                 <summary>How soon will I see something?</summary>
                 <p>Once your DMARC record is published, the first reports usually arrive within 24 to 48 hours. We suggest at least 30 days of monitoring before you tighten the policy.</p>
             </details>
+            <details>
+                <summary>Can I add more than one domain or team member?</summary>
+                <p>Yes. You can monitor multiple domains under one organization (within the {{ $limit }} emails a month total on the free tier) and invite colleagues with their own sign-in.</p>
+            </details>
+            <details>
+                <summary>What happens if I outgrow the {{ $limit }}-email limit?</summary>
+                <p>You won't lose your settings or history overnight. Because it's the exact same open-source software, you can <a href="{{ $installUrl }}">set up your own server</a> and point your DMARC <code>rua=</code> address there whenever you're ready.</p>
+            </details>
+            <details>
+                <summary>Who runs this hosted service?</summary>
+                <p>It's operated by {{ $operator }}. You can read what data we keep on our <a href="{{ route('public.privacy') }}">privacy page</a>.</p>
+            </details>
         </div>
     </div>
 </section>
@@ -252,6 +335,7 @@
         <h2>Find out who is sending as you</h2>
         <div class="actions">
             <a class="button" href="{{ route('public.request') }}">Request a free account</a>
+            <a class="button secondary" href="{{ route('public.check') }}">Check your domain</a>
         </div>
     </div>
 </section>

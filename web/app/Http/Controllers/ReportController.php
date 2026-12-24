@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\App\Resources\Domains\DomainResource;
 use App\Models\Domain;
 use App\Models\Tenant;
 use App\Reports\ReportBuilder;
@@ -25,7 +26,11 @@ class ReportController
         abort_unless($request->user()->canAccessTenant($tenant), 404);
         $this->assertTwoFactorSatisfied($request, $tenant);
 
-        return view('reports.tenant', ['r' => $builder->tenant($tenant, DomainStats::normalisePeriod($request->query('period'))), 'shared' => false]);
+        return view('reports.tenant', [
+            'r' => $builder->tenant($tenant, DomainStats::normalisePeriod($request->query('period'))),
+            'shared' => false,
+            'backUrl' => url('/app/'.$tenant->slug),
+        ]);
     }
 
     /** Signed link: no account needed. Route middleware checks the signature and expiry. */
@@ -57,6 +62,10 @@ class ReportController
 
     private function renderDomain(Domain $domain, Request $request, ReportBuilder $builder, bool $shared): View
     {
-        return view('reports.domain', ['r' => $builder->domain($domain, DomainStats::normalisePeriod($request->query('period'))), 'shared' => $shared]);
+        return view('reports.domain', [
+            'r' => $builder->domain($domain, DomainStats::normalisePeriod($request->query('period'))),
+            'shared' => $shared,
+            'backUrl' => $shared ? null : DomainResource::getUrl('view', ['record' => $domain], panel: 'app', tenant: $domain->tenant),
+        ]);
     }
 }
