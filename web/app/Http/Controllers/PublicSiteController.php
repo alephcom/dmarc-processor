@@ -46,6 +46,9 @@ class PublicSiteController
             'volume' => ['accepted'],
         ], [
             'volume.accepted' => 'Please confirm your domains send no more than '.number_format(config('dmarc.public_site.free_monthly_emails')).' emails a month.',
+        ], [
+            // The column keeps its original spelling; people see Canadian spelling.
+            'organisation' => 'organization',
         ]);
 
         if (Turnstile::enabled() && ! $turnstile->verify($request->input('cf-turnstile-response'), $request->ip())) {

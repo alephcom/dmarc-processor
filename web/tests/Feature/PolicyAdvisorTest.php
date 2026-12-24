@@ -119,4 +119,15 @@ class PolicyAdvisorTest extends TestCase
         $this->domain->forceFill(['current_policy' => 'quarantine', 'current_pct' => 100, 'target_policy' => 'quarantine'])->save();
         $this->assertSame('done', $this->advise()->status);
     }
+
+    public function test_path_shows_progress_up_to_the_target(): void
+    {
+        $states = fn (array $attributes) => array_column(PolicyAdvisor::path((new Domain($attributes))->forceFill(['dns_verified_at' => now()])), 'state');
+
+        $this->assertSame(['current', 'todo', 'todo', 'todo', 'todo'], $states(['current_policy' => 'none']));
+        $this->assertSame(['done', 'done', 'current', 'todo', 'todo'], $states(['current_policy' => 'quarantine', 'current_pct' => 60]));
+        $this->assertSame(['done', 'done', 'done', 'done', 'current'], $states(['current_policy' => 'reject']));
+        $this->assertSame(['done', 'done', 'done', 'current'], $states(['current_policy' => 'reject', 'target_policy' => 'quarantine']));
+        $this->assertNotContains('current', array_column(PolicyAdvisor::path(new Domain), 'state'));
+    }
 }

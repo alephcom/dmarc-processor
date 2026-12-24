@@ -19,7 +19,7 @@ Create these records in your MSP's zone, pointing at the server:
 | `dmarc.example-msp.com` | A / AAAA | server IP | Web UI (`APP_HOST`) |
 | `mx.reports.example-msp.com` | A / AAAA | server IP | Receives reports (`MX_HOSTNAME`) |
 | `reports.example-msp.com` | MX | `10 mx.reports.example-msp.com.` | Reporting domain (`REPORTS_DOMAIN`) |
-| `*._report._dmarc.reports.example-msp.com` | TXT | `v=DMARC1` | Authorises reports for **every** customer domain ([RFC 7489 §7.1](https://www.rfc-editor.org/rfc/rfc7489#section-7.1)) |
+| `*._report._dmarc.reports.example-msp.com` | TXT | `v=DMARC1` | Authorizes reports for **every** customer domain ([RFC 7489 §7.1](https://www.rfc-editor.org/rfc/rfc7489#section-7.1)) |
 
 Without the wildcard TXT record, Google and other providers silently drop reports for customer domains. The setup wizard flags it on every domain until it exists.
 
@@ -38,7 +38,7 @@ cd dmarc-processor && sudo ./install.sh
 
 The script:
 - checks the server (ports 25/80/443 free, memory) and offers to install Docker from Docker's official repository;
-- asks for your hostnames and SMTP relay, and whether to turn on the public home page with free account requests (plus its Cloudflare Turnstile keys, section 7); generates every secret and writes `.env` (mode 600);
+- asks for the site name, your hostnames and SMTP relay, and whether to turn on the public home page with free account requests (plus its Cloudflare Turnstile keys, section 7); generates every secret and writes `.env` (mode 600);
 - checks that your DNS resolves, then builds and starts the stack;
 - downloads the IP database, creates the first MSP admin, and runs `dmarc:install --check`.
 
@@ -67,6 +67,7 @@ Edit `.env`:
   ```
 - `MAIL_*`: your SMTP relay
 - Optional: `IPINFO_TOKEN` (better sender identification), `DMARC_BRAND_*` (report branding), SSO keys (section 6), `PUBLIC_SITE_*` (section 7)
+- `APP_NAME`: the site name, shown on every page, email and sign-in screen
 
 Generate the application key and paste it into `APP_KEY`:
 
@@ -134,8 +135,8 @@ The first time a customer's user signs in, they (or their admin) consent to the 
 ### Google Workspace
 
 1. Google Cloud console → APIs & Services → Credentials → Create OAuth client ID → Web application.
-2. Authorised redirect URI: `https://dmarc.example-msp.com/auth/sso/google/callback`
-3. OAuth consent screen: user type **External** (so any Workspace organisation can use it); scopes `openid`, `email`, `profile`.
+2. Authorized redirect URI: `https://dmarc.example-msp.com/auth/sso/google/callback`
+3. OAuth consent screen: user type **External** (so any Workspace organization can use it); scopes `openid`, `email`, `profile`.
 4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then run:
    ```bash
    docker compose up -d
@@ -163,7 +164,13 @@ Then run:
 docker compose up -d
 ```
 
-`/` then shows a public page explaining the service, with a **Request a free account** form. Each request appears under **Admin → Account requests** (super-admins also get an in-app notification and an email). **Approve** creates the organisation and emails the requester an invitation to join as owner; **Decline** can email them a short note pointing to the self-hosting instructions.
+`/` then shows a public page explaining the service, with a **Request a free account** form. Each request appears under **Admin → Account requests** (super-admins also get an in-app notification and an email). **Approve** creates the organization and emails the requester an invitation to join as owner; **Decline** can email them a short note pointing to the self-hosting instructions.
+
+### Using your own name
+
+The site name is `APP_NAME` (`DMARC_BRAND_NAME` on printable reports follows it unless you set it). The app can live on a bare domain: with `APP_HOST=example.ca`, reports go to `reports.example.ca`, and the bare domain's existing MX records for your own email are not affected. The installer then also sets `WWW_HOST=www.example.ca`, which redirects to the bare domain; give it an A/AAAA record pointing at the server. To redirect a different name, set `WWW_HOST` yourself; the installer keeps it.
+
+To rename a running install, use `sudo ./install.sh --reconfigure`. Laravel names its queues, cache and sessions after `APP_NAME`, so the installer first pins the old names (`REDIS_PREFIX`, `CACHE_PREFIX`, `HORIZON_PREFIX`, `SESSION_COOKIE`): queued reports are still processed and nobody is signed out. If you only edit `APP_NAME` in `.env`, or the installer warns that it can't convert the old name, everyone has to sign in again and jobs still waiting are not run.
 
 ## 8. Next
 

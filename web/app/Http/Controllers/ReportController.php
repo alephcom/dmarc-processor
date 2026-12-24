@@ -52,7 +52,7 @@ class ReportController
         $user = $request->user();
         $hasTotp = filled($user->getAppAuthenticationSecret());
         abort_if($user->is_super_admin && ! $hasTotp, 403, 'Set up two-factor authentication first.');
-        abort_if($tenant->require_mfa && ! $hasTotp && ! SsoLogin::covers($request->session(), $tenant), 403, 'This organisation requires two-factor authentication. Set it up in your profile first.');
+        abort_if($tenant->require_mfa && ! $hasTotp && ! SsoLogin::covers($request->session(), $tenant), 403, 'This organization requires two-factor authentication. Set it up in your profile first.');
     }
 
     private function renderDomain(Domain $domain, Request $request, ReportBuilder $builder, bool $shared): View

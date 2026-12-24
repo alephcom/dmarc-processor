@@ -22,7 +22,7 @@ abstract class DomainHealthTable extends TableWidget
 {
     protected int|string|array $columnSpan = 'full';
 
-    protected static ?int $sort = 3;
+    protected static ?int $sort = 4;
 
     abstract protected function scope(Builder $query): Builder;
 
@@ -60,18 +60,14 @@ abstract class DomainHealthTable extends TableWidget
                 ViewColumn::make('pass_rate')->label('DMARC pass')->alignEnd()
                     ->view('filament.tables.pass-rate')
                     ->state(fn (Domain $d) => DomainStats::rate((int) $d->passing, (int) $d->messages)),
-                TextColumn::make('open_alerts')->label('Open alerts')->alignEnd()->sortable()->badge()
+                TextColumn::make('open_alerts')->label('Alerts')->alignEnd()->sortable()->badge()
                     ->formatStateUsing(fn (int $state) => $state ?: '—')
                     ->color(fn (int $state) => $state ? 'danger' : 'gray'),
                 TextColumn::make('last_report_at')->label('Last report')->since()->placeholder('Never')->sortable()
                     ->color(fn (Domain $d) => $d->status === Domain::STATUS_ACTIVE && $d->last_report_at?->lt(now()->subHours(72)) ? 'danger' : null),
             ])
             ->filters([
-                SelectFilter::make('status')->options([
-                    Domain::STATUS_PENDING => 'Waiting for reports',
-                    Domain::STATUS_ACTIVE => 'Active',
-                    Domain::STATUS_PAUSED => 'Paused',
-                ]),
+                SelectFilter::make('status')->options(Domain::STATUS_LABELS),
             ])
             ->recordUrl(fn (Domain $d) => DomainResource::getUrl('view', ['record' => $d], panel: 'app', tenant: $d->tenant))
             ->headerActions([CsvExport::action(fn () => 'domains')])

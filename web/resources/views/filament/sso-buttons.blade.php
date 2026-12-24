@@ -20,3 +20,8 @@
         @endforeach
     </div>
 @endif
+@if (config('dmarc.public_site.enabled') && filament()->getCurrentPanel()?->getId() === 'app')
+    <p class="dm-soft" style="margin-top: 1.25rem;">
+        No account yet? <x-filament::link :href="route('public.request')">Request one for free</x-filament::link>
+    </p>
+@endif

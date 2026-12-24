@@ -235,7 +235,7 @@ class DomainStats
                 $out[] = ['level' => 'danger', 'text' => "Mail from {$name} fails DMARC: it isn't DKIM-signed with your domain and isn't covered by aligned SPF. Set up DKIM for {$domain?->name} in {$name}".($sender?->docs_url ? " (guide: {$sender->docs_url})" : '').'. Until then, moving to quarantine or reject would block this mail.'];
             }
         } else {
-            $out[] = ['level' => 'warning', 'text' => 'If you don\'t recognise this sender, mark it as suspicious. Once your policy is quarantine or reject, mail like this is blocked, which is the point of DMARC. If it is one of your services, mark it legitimate and set up DKIM for it.'];
+            $out[] = ['level' => 'warning', 'text' => 'If you don\'t recognize this sender, mark it as suspicious. Once your policy is quarantine or reject, mail like this is blocked, which is the point of DMARC. If it is one of your services, mark it legitimate and set up DKIM for it.'];
         }
         if (isset($d['reasons']['forwarded']) || isset($d['reasons']['mailing_list'])) {
             $out[] = ['level' => 'info', 'text' => 'Some of this mail was forwarded or went through a mailing list, where failures are expected and usually harmless.'];

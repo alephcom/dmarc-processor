@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Support\InitialsAvatarProvider;
+use App\Filament\Support\PanelTheme;
 use App\Http\Middleware\EnforceTenantMfa;
 use App\Http\Middleware\RequireSuperAdminTwoFactor;
 use App\Models\Tenant;
@@ -14,7 +15,6 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
-use Filament\Support\Colors\Color;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -42,8 +42,10 @@ class AppPanelProvider extends PanelProvider
             ->brandLogo(fn () => view('filament.brand-logo', ['name' => config('app.name')]))
             ->brandLogoHeight('2rem')
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('partials.favicon'))
-            ->colors(['primary' => Color::Sky])
+            ->renderHook(PanelsRenderHook::HEAD_END, fn () => view('filament.panel-theme'))
+            ->colors(['primary' => PanelTheme::blue()])
             ->sidebarCollapsibleOnDesktop()
+            ->sidebarWidth('16rem')
             ->multiFactorAuthentication([AppAuthentication::make()->recoverable()])
             ->discoverResources(in: app_path('Filament/App/Resources'), for: 'App\\Filament\\App\\Resources')
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\\Filament\\App\\Pages')

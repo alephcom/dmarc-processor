@@ -57,7 +57,7 @@ class AlertSettingsPage extends Page
     {
         return $schema->statePath('data')->components([
             Section::make('Summary email')
-                ->description('A summary of every domain, sent to owners and admins of this organisation.')
+                ->description('A summary of every domain, sent to owners and admins of this organization.')
                 ->compact()
                 ->schema([
                     Select::make('digest_frequency')->label('Send')->required()

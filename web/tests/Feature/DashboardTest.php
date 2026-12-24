@@ -10,6 +10,7 @@ use App\Filament\App\Resources\Domains\Widgets\DomainSourcesTable;
 use App\Filament\App\Resources\Domains\Widgets\DomainStatsOverview;
 use App\Filament\App\Resources\Domains\Widgets\DomainVolumeChart;
 use App\Filament\App\Widgets\GettingStarted;
+use App\Filament\App\Widgets\NextSteps;
 use App\Filament\App\Widgets\TenantDomainHealth;
 use App\Filament\App\Widgets\TenantStatsOverview;
 use App\Filament\App\Widgets\TenantVolumeChart;
@@ -144,7 +145,7 @@ class DashboardTest extends TestCase
 
         Livewire::test(DomainSourcesTable::class, ['record' => $this->domain, 'days' => 30])
             ->mountTableAction('details', $shady)
-            ->assertMountedActionModalSee(['If you don\'t recognise this sender, mark it as suspicious', 'spoof.example']);
+            ->assertMountedActionModalSee(['If you don\'t recognize this sender, mark it as suspicious', 'spoof.example']);
     }
 
     public function test_tenant_dashboard_only_shows_own_domains(): void
@@ -250,5 +251,85 @@ class DashboardTest extends TestCase
         $this->assertFalse(GettingStarted::canView());
         $this->assertTrue(TenantVolumeChart::canView());
         $this->get("/app/{$this->tenant->slug}")->assertOk()->assertDontSee('Waiting for the first reports');
+    }
+
+    public function test_next_steps_lists_only_this_tenants_work(): void
+    {
+        $this->seedTraffic($this->domain);
+        $this->domain->forceFill(['first_report_at' => now()->subDays(3), 'dns_verified_at' => now()])->save();
+        Domain::factory()->for($this->tenant)->create(['name' => 'unfinished.test']);
+        Domain::factory()->for($this->tenant)->create(['name' => 'paused.test', 'status' => Domain::STATUS_PAUSED]);
+        $alert = fn (Tenant $t, string $title) => Alert::create([
+            'tenant_id' => $t->id, 'type' => 'failure_spike', 'severity' => 'critical', 'dedupe_key' => $title,
+            'title' => $title, 'body' => 'x', 'opened_at' => now(), 'last_seen_at' => now(),
+        ]);
+        $alert($this->tenant, 'Our alert');
+
+        $other = Tenant::factory()->create();
+        $alert($other, 'Their alert');
+        Domain::factory()->for($other)->create(['name' => 'theirs.test']);
+
+        $this->actAs(User::ROLE_ADMIN);
+        Livewire::test(NextSteps::class)
+            ->assertSeeInOrder(['Our alert', 'Finish setting up unfinished.test', 'Continue setup', 'Review 1 sender on acme.test'])
+            ->assertDontSee('paused.test')
+            ->assertDontSee('Their alert')
+            ->assertDontSee('theirs.test');
+
+        // Viewers can't run setup, so they aren't sent there.
+        $this->actAs(User::ROLE_VIEWER);
+        Livewire::test(NextSteps::class)->assertSee('Finish setting up unfinished.test')->assertDontSee('Continue setup');
+    }
+
+    public function test_next_steps_says_when_nothing_is_needed(): void
+    {
+        $this->domain->forceFill(['first_report_at' => now(), 'dns_verified_at' => now()])->save();
+        $this->actAs(User::ROLE_ADMIN);
+
+        $this->assertTrue(NextSteps::canView());
+        Livewire::test(NextSteps::class)->assertSee('Nothing needs your attention');
+    }
+
+    public function test_next_steps_offers_the_next_policy_when_ready(): void
+    {
+        $this->seedTraffic($this->domain);
+        $this->domain->forceFill(['first_report_at' => now()->subDays(40), 'dns_verified_at' => now()->subDays(41), 'current_policy' => 'none'])->save();
+        DomainSource::where('label', 'Google Workspace')->update(['classification' => 'legit']);
+        DomainSource::where('label', 'AS64511 Shady Hosting')->update(['classification' => 'suspicious']);
+        $this->actAs(User::ROLE_ADMIN);
+
+        Livewire::test(NextSteps::class)
+            ->assertSee('acme.test: ready to move to p=quarantine (25%)')
+            ->assertDontSee('Review ');
+
+        // An enforcing policy counts from when it was published, even if reports only started recently.
+        $this->domain->forceFill(['first_report_at' => now()->subDays(3), 'policy_changed_at' => now()->subDays(20), 'current_policy' => 'quarantine', 'current_pct' => 25])->save();
+        Livewire::test(NextSteps::class)->assertSee('acme.test: ready to move to p=quarantine (50%)');
+    }
+
+    public function test_next_steps_leaves_out_alerts_for_paused_domains(): void
+    {
+        $this->domain->forceFill(['first_report_at' => now(), 'dns_verified_at' => now()])->save();
+        $paused = Domain::factory()->for($this->tenant)->create(['status' => Domain::STATUS_PAUSED]);
+        foreach (['Paused alert' => $paused->id, 'Active alert' => $this->domain->id, 'General alert' => null] as $title => $domainId) {
+            Alert::create([
+                'tenant_id' => $this->tenant->id, 'domain_id' => $domainId, 'type' => 'failure_spike', 'severity' => 'critical',
+                'dedupe_key' => $title, 'title' => $title, 'body' => 'x', 'opened_at' => now(), 'last_seen_at' => now(),
+            ]);
+        }
+        $this->actAs(User::ROLE_ADMIN);
+
+        Livewire::test(NextSteps::class)->assertSee('Active alert')->assertSee('General alert')->assertDontSee('Paused alert');
+    }
+
+    public function test_next_steps_admits_when_domains_were_not_checked(): void
+    {
+        Domain::factory()->for($this->tenant)->count(NextSteps::POLICY_CHECKS + 2)
+            ->create(['first_report_at' => now()->subDays(40), 'dns_verified_at' => now()->subDays(41), 'current_policy' => 'none']);
+        $this->actAs(User::ROLE_ADMIN);
+
+        Livewire::test(NextSteps::class)
+            ->assertSee('Check the policy guide on 2 more domains')
+            ->assertDontSee('Nothing needs your attention');
     }
 }

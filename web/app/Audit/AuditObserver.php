@@ -31,7 +31,7 @@ class AuditObserver
             DomainSource::class => ['fields' => ['classification', 'notes'], 'label' => fn (DomainSource $m) => "sender {$m->label} on ".($m->domain?->name ?? 'domain'), 'tenant' => fn (DomainSource $m) => $m->domain?->tenant_id],
             NotificationChannel::class => ['fields' => ['name', 'enabled', 'min_severity', 'alert_types'], 'secret' => ['config'], 'label' => fn (NotificationChannel $m) => "notification channel {$m->name}", 'tenant' => fn (NotificationChannel $m) => $m->tenant_id],
             AlertRule::class => ['fields' => ['enabled', 'thresholds'], 'label' => fn (AlertRule $m) => "alert setting {$m->type}", 'tenant' => fn (AlertRule $m) => $m->tenant_id],
-            Tenant::class => ['fields' => ['name', 'slug', 'retention_days_raw', 'require_mfa', 'digest_frequency'], 'label' => fn (Tenant $m) => "organisation {$m->name}", 'tenant' => fn (Tenant $m) => $m->id],
+            Tenant::class => ['fields' => ['name', 'slug', 'retention_days_raw', 'require_mfa', 'digest_frequency'], 'label' => fn (Tenant $m) => "organization {$m->name}", 'tenant' => fn (Tenant $m) => $m->id],
             KnownSender::class => ['fields' => ['name', 'category', 'asns', 'rdns_suffixes', 'spf_includes', 'dkim_domains', 'docs_url'], 'label' => fn (KnownSender $m) => "known sender {$m->name}", 'tenant' => fn () => null],
             Membership::class => ['fields' => ['role'], 'label' => fn (Membership $m) => ($m->user?->email ?? 'user')."'s membership", 'tenant' => fn (Membership $m) => $m->tenant_id],
             Invitation::class => ['fields' => ['email', 'role'], 'label' => fn (Invitation $m) => "invitation for {$m->email}", 'tenant' => fn (Invitation $m) => $m->tenant_id],

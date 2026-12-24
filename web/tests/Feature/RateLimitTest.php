@@ -49,14 +49,14 @@ class RateLimitTest extends TestCase
             $this->assertTrue($this->invite($a, $ownerA, 'same@example.com'));
         }
         $this->assertFalse($this->invite($a, $ownerA, 'same@example.com'));
-        // The address limit holds across organisations.
+        // The address limit holds across organizations.
         $this->assertFalse($this->invite($b, $ownerB, 'SAME@example.com'));
 
         foreach (range(TeamService::INVITES_PER_ADDRESS_PER_DAY + 1, TeamService::INVITES_PER_HOUR) as $i) {
             $this->assertTrue($this->invite($a, $ownerA, "p{$i}@example.com"));
         }
         $this->assertFalse($this->invite($a, $ownerA, 'one-more@example.com'));
-        // Another organisation is unaffected.
+        // Another organization is unaffected.
         $this->assertTrue($this->invite($b, $ownerB, 'one-more@example.com'));
         Mail::assertSent(InvitationMail::class, TeamService::INVITES_PER_HOUR + 1);
     }

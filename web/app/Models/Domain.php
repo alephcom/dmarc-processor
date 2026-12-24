@@ -19,6 +19,22 @@ class Domain extends Model
 
     public const STATUS_PAUSED = 'paused';
 
+    public const STATUS_LABELS = [
+        self::STATUS_PENDING => 'Waiting for reports',
+        self::STATUS_ACTIVE => 'Active',
+        self::STATUS_PAUSED => 'Paused',
+    ];
+
+    /** Filament colour name for a status badge. */
+    public static function statusColor(string $status): string
+    {
+        return match ($status) {
+            self::STATUS_ACTIVE => 'success',
+            self::STATUS_PAUSED => 'gray',
+            default => 'warning',
+        };
+    }
+
     /** Mirrors the column defaults so a freshly created model has them without reloading. */
     protected $attributes = ['status' => self::STATUS_PENDING, 'onboarding_step' => 'overview', 'target_policy' => 'reject'];
 

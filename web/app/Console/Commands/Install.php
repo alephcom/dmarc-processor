@@ -70,7 +70,7 @@ class Install extends Command
                 $this->check($dns->hasAddress($mx), 'MX host address', $mx, "Publish an A (and AAAA) record for {$mx} pointing at this server");
                 $probe = 'install-check-'.Str::lower(Str::random(6)).'.example._report._dmarc.'.$reports;
                 $auth = collect($dns->txt($probe))->contains(fn ($t) => (bool) preg_match('/^\s*v=DMARC1/i', $t));
-                $this->check($auth, 'Report authorisation', '*._report._dmarc.'.$reports,
+                $this->check($auth, 'Report authorization', '*._report._dmarc.'.$reports,
                     "Publish: *._report._dmarc.{$reports}. TXT \"v=DMARC1\" (lets mailbox providers send reports for every customer domain)");
                 if ($appHost !== '' && ! in_array($appHost, ['localhost', '127.0.0.1'], true)) {
                     $this->check($dns->hasAddress($appHost), 'Web UI address', $appHost, "Publish an A (and AAAA) record for {$appHost} pointing at this server");

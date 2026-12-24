@@ -11,8 +11,10 @@ use App\Services\PolicyAdvisor;
 use Filament\Actions\Action;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 
@@ -56,33 +58,40 @@ class DomainInfolist
                     ->all())
                 ->columnSpanFull(),
             Section::make('Policy guide')
+                ->id('policy-guide')
                 ->icon(Heroicon::OutlinedShieldCheck)
-                ->description(fn (Domain $record) => 'Current policy: '.app(PolicyAdvisor::class)->advise($record)->current.' · target: p='.$record->target_policy)
-                ->schema(fn (Domain $record) => self::policyGuide(app(PolicyAdvisor::class)->advise($record)))
+                ->description('Tighten your policy in stages. We check your real senders are passing before suggesting each one.')
+                ->schema(fn (Domain $record) => [
+                    View::make('filament.app.policy-path')->viewData(['steps' => PolicyAdvisor::path($record)]),
+                    ...self::policyGuide(app(PolicyAdvisor::class)->advise($record)),
+                ])
                 ->columnSpanFull(),
-            Section::make('Reporting & DNS')
-                ->description('Mailbox providers send daily DMARC reports to this address.')
+            Section::make('Domain details')
+                ->icon(Heroicon::OutlinedInformationCircle)
                 ->collapsible()
                 ->schema([
                     TextEntry::make('rua_address')
                         ->label('Reporting address')
                         ->state(fn (Domain $record) => $record->ruaAddress())
                         ->copyable()
-                        ->fontFamily('mono'),
+                        ->fontFamily('mono')
+                        ->helperText('Mailbox providers send their daily DMARC reports here.')
+                        ->columnSpan(['default' => 1, 'lg' => 2]),
                     TextEntry::make('dns_verified_at')
                         ->label('DMARC record')
                         ->state(fn (Domain $record) => $record->dns_verified_at ? 'Live since '.$record->dns_verified_at->toFormattedDateString() : 'Not verified yet')
                         ->badge()
                         ->color(fn (Domain $record) => $record->dns_verified_at ? 'success' : 'warning')
                         ->helperText(fn (Domain $record) => $record->dns_checked_at ? 'Last checked '.$record->dns_checked_at->diffForHumans() : 'Not checked yet'),
-                ])->columns(1),
-            Section::make('Status')->collapsible()->schema([
-                TextEntry::make('status')->badge(),
-                TextEntry::make('current_policy')->label('Published policy')->placeholder('Not checked yet'),
-                TextEntry::make('target_policy')->label('Target policy'),
-                TextEntry::make('first_report_at')->label('First report')->dateTime()->placeholder('Waiting…'),
-                TextEntry::make('last_report_at')->label('Last report')->since()->placeholder('Waiting…'),
-            ])->columns(3),
+                    TextEntry::make('status')->badge()
+                        ->formatStateUsing(fn (string $state) => Domain::STATUS_LABELS[$state] ?? $state)
+                        ->color(fn (string $state) => Domain::statusColor($state)),
+                    TextEntry::make('first_report_at')->label('First report')->date()->placeholder('Waiting…'),
+                    TextEntry::make('last_report_at')->label('Last report')->since()->placeholder('Waiting…'),
+                ])->columns(['default' => 1, 'sm' => 2, 'lg' => 3])
+                ->columnSpanFull(),
+            // Link target just above the senders table, which is a lazy widget and may not exist yet when the page opens.
+            Html::make('<span id="senders"></span>')->columnSpanFull(),
         ]);
     }
 }

@@ -8,7 +8,7 @@ use App\Support\Cidr;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * IP ranges a sender authorises in the SPF record published on its *own* domain
+ * IP ranges a sender authorizes in the SPF record published on its *own* domain
  * (e.g. include:sendgrid.net → SendGrid's sending ranges), fetched from live DNS.
  *
  * This is evidence we verify ourselves: the ranges come from the provider's DNS, which a
@@ -128,7 +128,7 @@ class SpfRangeIndex
 
                 continue;
             }
-            // Only "pass" terms authorise senders; -ip4: and ~include: don't.
+            // Only "pass" terms authorize senders; -ip4: and ~include: don't.
             if (in_array($term[0] ?? '', ['-', '~', '?'], true)) {
                 if (preg_match('/^.all$/i', $term)) {
                     $hasAll = true;

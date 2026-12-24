@@ -50,7 +50,7 @@ class AggregateReportParser
             libxml_use_internal_errors($previous);
         }
 
-        // Normalise away any default namespace (e.g. urn:ietf:params:xml:ns:dmarc-2.0).
+        // Normalize away any default namespace (e.g. urn:ietf:params:xml:ns:dmarc-2.0).
         $root = $this->withoutNamespaces($root);
 
         if (strtolower($root->getName()) !== 'feedback') {
@@ -227,7 +227,7 @@ class AggregateReportParser
 
         $node = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_COMPACT | LIBXML_NOCDATA);
         if ($node === false) {
-            throw new ReportParseException('Could not normalise XML namespaces');
+            throw new ReportParseException('Could not normalize XML namespaces');
         }
 
         return $node;

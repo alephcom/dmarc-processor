@@ -26,7 +26,7 @@ class KnownSenderForm
             Select::make('category')->options(self::CATEGORIES),
             TextInput::make('docs_url')->label('DKIM setup guide URL')->url()->maxLength(255)
                 ->helperText('Shown to customers when this sender fails DMARC.')->columnSpanFull(),
-            Section::make('How we recognise it')
+            Section::make('How we recognize it')
                 ->description('Matching uses reverse DNS (only when it resolves back to the IP), the IP ranges published in the SPF include domains below (live DNS, cached 24 hours), and dedicated networks. Domains match their subdomains too (sendgrid.net matches o1.sendgrid.net). After saving, all source IPs are re-identified in the background.')
                 ->columnSpanFull()
                 ->schema([

@@ -81,6 +81,14 @@ class PublicSiteTest extends TestCase
         $this->get('/request-account')->assertOk()->assertSee('Domains to protect');
     }
 
+    public function test_login_links_to_account_requests_only_when_the_public_site_is_on(): void
+    {
+        $this->get('/app/login')->assertOk()->assertDontSee('/request-account', false);
+        $this->enable();
+        $this->get('/app/login')->assertOk()->assertSee('/request-account', false);
+        $this->get('/admin/login')->assertOk()->assertDontSee('/request-account', false);
+    }
+
     public function test_submitting_a_request_notifies_super_admins(): void
     {
         $this->enable();
@@ -103,6 +111,14 @@ class PublicSiteTest extends TestCase
         $this->post('/request-account', $this->form(['volume' => null, 'email' => 'nope']))
             ->assertSessionHasErrors(['volume', 'email']);
         $this->assertSame(0, AccountRequest::count());
+    }
+
+    public function test_visitors_see_canadian_spelling(): void
+    {
+        $this->enable();
+        $this->get('/request-account')->assertSee('>Organization</label>', false);
+        $this->post('/request-account', $this->form(['organisation' => '']))
+            ->assertSessionHasErrors(['organisation' => 'The organization field is required.']);
     }
 
     public function test_honeypot_and_duplicates_do_not_create_requests(): void
@@ -197,7 +213,7 @@ class PublicSiteTest extends TestCase
         Mail::assertSent(InvitationMail::class, fn ($m) => $m->hasTo('pat@example.org') && str_contains($m->render(), 'include tech support'));
         $this->assertTrue(AuditLog::where('action', 'account_request.approved')->exists());
 
-        // Already reviewed: no second organisation.
+        // Already reviewed: no second organization.
         Livewire::test(ViewAccountRequest::class, ['record' => $req->getRouteKey()])->assertActionHidden('approve');
         $this->assertSame(2, Tenant::count());
     }

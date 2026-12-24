@@ -266,7 +266,7 @@ class ReportExtractor
     {
         $ctx = inflate_init(ZLIB_ENCODING_GZIP);
         if ($ctx === false) {
-            throw new ReportParseException('Could not initialise gzip decoder');
+            throw new ReportParseException('Could not initialize gzip decoder');
         }
         $limit = $this->limitFor(strlen($data));
         $out = '';

@@ -11,7 +11,7 @@
     @elseif ($user)
         <form method="post" action="{{ route('invitations.accept', $token) }}">
             @csrf
-            <button type="submit">Accept and continue</button>
+            <button class="button" type="submit">Accept and continue</button>
         </form>
     @elseif ($needsLogin)
         <p>You already have an account for {{ $inv->email }}. Sign in and you'll come straight back here.</p>
@@ -25,11 +25,12 @@
             <input id="name" name="name" value="{{ old('name') }}" required autocomplete="name">
             @error('name')<div class="error">{{ $message }}</div>@enderror
             <label for="password">Choose a password</label>
-            <input id="password" name="password" type="password" required minlength="12" autocomplete="new-password">
+            <input id="password" name="password" type="password" required minlength="12" autocomplete="new-password" aria-describedby="password-hint">
+            <div class="hint" id="password-hint">At least 12 characters.</div>
             @error('password')<div class="error">{{ $message }}</div>@enderror
             <label for="password_confirmation">Confirm password</label>
             <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password">
-            <button type="submit">Create account and join</button>
+            <button class="button" type="submit">Create account and join</button>
         </form>
     @endif
 @endsection

@@ -242,7 +242,7 @@ class SsoTest extends TestCase
         $this->assertThrows(fn () => app(SsoLogin::class)->resolve($this->google('renamed@acme.com')), SsoRejected::class);
         $this->assertSame(0, User::count());
 
-        // Someone else at the organisation is unaffected.
+        // Someone else at the organization is unaffected.
         $this->assertSame('sam@acme.com', app(SsoLogin::class)->resolve($this->google('sam@acme.com', sub: 'g-456'))->email);
     }
 

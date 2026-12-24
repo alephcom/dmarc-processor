@@ -76,7 +76,7 @@ class AlertEvaluator
                 "New sender for {$domain->name}: {$src->label}",
                 ($passing
                     ? "{$src->label} started sending as {$domain->name} and passes DMARC, so it is probably a service someone set up. "
-                    : "{$src->label} started sending as {$domain->name} and fails DMARC. If you don't recognise it, it may be spoofing. ")
+                    : "{$src->label} started sending as {$domain->name} and fails DMARC. If you don't recognize it, it may be spoofing. ")
                     .number_format((int) $row->total).' messages so far. Mark it legitimate or suspicious to close this alert.',
                 $domain,
                 data: ['source_key' => $src->source_key, 'messages' => (int) $row->total, 'passing' => $passing],

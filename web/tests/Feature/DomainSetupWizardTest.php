@@ -162,7 +162,7 @@ class DomainSetupWizardTest extends TestCase
         $d = Domain::factory()->for($this->tenant)->create(['name' => 'example.com']);
         Livewire::test(SetupDomain::class, ['record' => $d->getRouteKey()])
             ->call('initialScan')
-            ->assertSee('Our reporting domain is not yet authorised');
+            ->assertSee('Our reporting domain is not yet authorized');
     }
 
     public function test_finish_marks_setup_done(): void

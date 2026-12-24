@@ -20,7 +20,7 @@ use Throwable;
 
 /**
  * Free hosted accounts: the public form files a request, a super-admin approves it (creates the
- * organisation and emails the requester an owner invitation) or declines it.
+ * organization and emails the requester an owner invitation) or declines it.
  */
 class AccountRequestService
 {
@@ -51,7 +51,7 @@ class AccountRequestService
     public function approve(AccountRequest $req, User $by): Tenant
     {
         [$tenant, $invitation, $token] = DB::transaction(function () use ($req, $by) {
-            // Lock the row so two admins clicking at once can't create two organisations.
+            // Lock the row so two admins clicking at once can't create two organizations.
             $this->assertPending(AccountRequest::whereKey($req->id)->lockForUpdate()->firstOrFail());
             $tenant = Tenant::create(['name' => $req->organisation, 'slug' => $this->uniqueSlug($req->organisation)]);
             [$invitation, $token] = Invitation::issue($tenant, $req->email, User::ROLE_OWNER, $by);

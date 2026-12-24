@@ -55,7 +55,7 @@ class DomainScanner
 
     /**
      * Light re-check used while waiting for the customer to publish their record:
-     * only the DMARC record and the report authorisation, no DKIM/SPF probing.
+     * only the DMARC record and the report authorization, no DKIM/SPF probing.
      */
     public function verify(Domain $domain): ScanResult
     {

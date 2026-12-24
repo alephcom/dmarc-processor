@@ -8,7 +8,7 @@
 #
 # Non-interactive: pass --non-interactive and set the answers as environment variables:
 #   APP_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME
-#   MAIL_PASSWORD MAIL_FROM_ADDRESS [IPINFO_TOKEN] [DMARC_BRAND_NAME]
+#   MAIL_PASSWORD MAIL_FROM_ADDRESS [APP_NAME] [IPINFO_TOKEN] [DMARC_BRAND_NAME]
 #   [PUBLIC_SITE_ENABLED=true TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY]   (public page + free account requests)
 #   [ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD]   (creates the first MSP admin)
 #
@@ -130,7 +130,8 @@ valid_email()    { [[ "$1" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]
 # ---------------------------------------------------------------- .env handling
 
 # Values are written single-quoted so "$" and "#" are taken literally by both Docker Compose
-# and Laravel. A single quote can't be represented that way, so it's rejected.
+# and Laravel. A single quote can't be represented that way: such a value (e.g. O'Reilly) is
+# double-quoted instead, and rejected if it also holds a character that is special there.
 env_get() {
   [[ -f "$ENV_FILE" ]] || return 0
   local line
@@ -142,19 +143,39 @@ env_get() {
 }
 
 env_set() {
-  local key="$1" value="$2" tmp
-  [[ "$value" == *"'"* ]] && die "The value for ${key} contains a single quote ('), which can't be stored safely. Please choose another."
+  local key="$1" value="$2" tmp quoted
+  quoted="'${value}'"
+  if [[ "$value" == *"'"* ]]; then
+    [[ "$value" == *[\"\\\$\`]* ]] && die "The value for ${key} combines a single quote (') with \", \\, \$ or \`, which can't be stored safely. Please choose another."
+    quoted="\"${value}\""
+  fi
   [[ "$value" == *$'\n'* ]] && die "The value for ${key} contains a line break."
   tmp="$(mktemp "${ENV_FILE}.XXXXXX")"
   if grep -qE "^${key}=" "$ENV_FILE"; then
     # Pass the value via the environment: awk -v would interpret backslashes in passwords.
-    K="$key" V="'${value}'" awk 'BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] } index($0, k "=") == 1 { print k "=" v; next } { print }' "$ENV_FILE" > "$tmp"
+    K="$key" V="$quoted" awk 'BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"] } index($0, k "=") == 1 { print k "=" v; next } { print }' "$ENV_FILE" > "$tmp"
   else
     cat "$ENV_FILE" > "$tmp"
-    printf "%s='%s'\n" "$key" "$value" >> "$tmp"
+    printf '%s=%s\n' "$key" "$quoted" >> "$tmp"
   fi
   cat "$tmp" > "$ENV_FILE"
   rm -f "$tmp"
+}
+
+# Laravel derives the Redis, cache, Horizon and session cookie names from APP_NAME. Before a rename,
+# pin them to what the old name gave, so queued jobs still run and people stay signed in.
+# Fails when the old name can't be converted here the way Laravel does it (e.g. accented letters).
+pin_name_prefixes() {
+  local LC_ALL=C old="$1" dash under
+  [[ "$old" =~ ^[A-Za-z0-9\ ._\'-]+$ ]] || return 1
+  old="${old,,}"
+  dash="$(printf '%s' "$old" | tr '_' '-' | sed -E 's/[^a-z0-9 -]//g; s/[ -]+/-/g; s/^-|-$//g')"
+  under="$(printf '%s' "$old" | tr -- '-' '_' | sed -E 's/[^a-z0-9 _]//g; s/[ _]+/_/g; s/^_|_$//g')"
+  [[ -n "$dash" ]] || return 1
+  [[ -n "$(env_get REDIS_PREFIX)" ]]   || env_set REDIS_PREFIX "${dash}-database-"
+  [[ -n "$(env_get CACHE_PREFIX)" ]]   || env_set CACHE_PREFIX "${dash}-cache-"
+  [[ -n "$(env_get HORIZON_PREFIX)" ]] || env_set HORIZON_PREFIX "${under}_horizon:"
+  [[ -n "$(env_get SESSION_COOKIE)" ]] || env_set SESSION_COOKIE "${dash}-session"
 }
 
 random_hex() { openssl rand -hex "$1"; }
@@ -260,7 +281,7 @@ configure() {
 
   # Start from current .env values (or the caller's environment in non-interactive mode).
   local k
-  for k in APP_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
+  for k in APP_NAME APP_HOST WWW_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY; do
     if [[ -z "${!k:-}" ]]; then
       local v; v="$(env_get "$k")"
       # Ignore the placeholder values from .env.example.
@@ -270,6 +291,13 @@ configure() {
     fi
   done
 
+  local old_name old_host; old_name="$(env_get APP_NAME)"; old_host="$(env_get APP_HOST)"
+  ask APP_NAME "Site name (shown on every page and email)" "DMARC Monitor"
+  if [[ $fresh -eq 0 && "$APP_NAME" != "$old_name" ]] && ! pin_name_prefixes "$old_name"; then
+    warn "Changing the site name signs everyone out, and background jobs still queued are not run (docs/INSTALL.md §7)."
+  fi
+
+  echo
   echo "  ${DIM}Hostnames (see docs/INSTALL.md §2 for the DNS records they need):${RESET}"
   while true; do
     ask APP_HOST "Web UI hostname, e.g. dmarc.example-msp.com"
@@ -277,7 +305,15 @@ configure() {
     warn "That doesn't look like a hostname."; APP_HOST=''
     [[ $INTERACTIVE -eq 0 ]] && die "APP_HOST is not a valid hostname."
   done
+  # Suggest names next to the web UI: dmarc.example.com -> example.com, but example.com stays as it is.
   local base="${APP_HOST#*.}"
+  # Drop a www name left over from another APP_HOST; keep any other name the operator chose.
+  [[ "$APP_HOST" != "$old_host" && "$WWW_HOST" == "www.${old_host}" ]] && WWW_HOST=''
+  if [[ "$base" != *.* || "$base" =~ ^(ac|co|com|edu|gc|gov|net|org)\.[a-zA-Z]{2}$ ]]; then
+    base="$APP_HOST"
+    WWW_HOST="${WWW_HOST:-www.${APP_HOST}}"   # on a bare domain people also type www; redirect it
+  fi
+  [[ -z "$WWW_HOST" ]] || valid_hostname "$WWW_HOST" || die "WWW_HOST is not a valid hostname."
   while true; do
     ask REPORTS_DOMAIN "Domain that receives reports" "reports.${base}"
     valid_hostname "$REPORTS_DOMAIN" && break
@@ -290,6 +326,12 @@ configure() {
     warn "That doesn't look like a hostname."; MX_HOSTNAME=''
     [[ $INTERACTIVE -eq 0 ]] && die "MX_HOSTNAME is not a valid hostname."
   done
+  # Caddy refuses to start when one name is configured twice.
+  [[ "${APP_HOST,,}" != "${MX_HOSTNAME,,}" ]] || die "The web UI and the mail server need different hostnames."
+  if [[ -n "$WWW_HOST" && ( "${WWW_HOST,,}" == "${MX_HOSTNAME,,}" || "${WWW_HOST,,}" == "${APP_HOST,,}" ) ]]; then
+    warn "${WWW_HOST} is already in use, so it won't redirect to ${APP_HOST}."
+    WWW_HOST=''
+  fi
   while true; do
     ask ACME_EMAIL "Email for Let's Encrypt certificate notices"
     valid_email "$ACME_EMAIL" && break
@@ -312,7 +354,7 @@ configure() {
 
   echo
   echo "  ${DIM}Optional:${RESET}"
-  ask DMARC_BRAND_NAME "Your company name (shown on reports)" "DMARC Monitor"
+  ask DMARC_BRAND_NAME "Your company name (shown on reports)" "$APP_NAME"
   ask IPINFO_TOKEN "IPinfo token for better sender identification (blank to use DB-IP)"
 
   echo
@@ -328,7 +370,9 @@ configure() {
     fi
   fi
 
+  env_set APP_NAME "$APP_NAME"
   env_set APP_HOST "$APP_HOST"
+  env_set WWW_HOST "$WWW_HOST"
   env_set APP_URL "https://${APP_HOST}"
   env_set REPORTS_DOMAIN "$REPORTS_DOMAIN"
   env_set MX_HOSTNAME "$MX_HOSTNAME"
@@ -368,12 +412,14 @@ resolve() { { getent ahosts "$1" 2>/dev/null || true; } | awk '{print $1}' | sor
 
 check_dns() {
   step "DNS"
-  local app_host mx_host reports
+  local app_host mx_host reports www_host
+  www_host="$(env_get WWW_HOST)"
   app_host="$(env_get APP_HOST)"; mx_host="$(env_get MX_HOSTNAME)"; reports="$(env_get REPORTS_DOMAIN)"
   local ips; ips="$(server_ips | paste -sd' ' -)"
 
   echo "  Publish these records in your DNS (this server's address${ips:+ appears to be: ${BOLD}${ips}${RESET}}):"
   printf '    %-45s %-5s %s\n' "${app_host}" "A" "<server IPv4>"
+  [[ -z "$www_host" ]] || printf '    %-45s %-5s %s\n' "${www_host}" "A" "<server IPv4>"
   printf '    %-45s %-5s %s\n' "${mx_host}" "A" "<server IPv4>"
   printf '    %-45s %-5s %s\n' "${reports}" "MX" "10 ${mx_host}."
   printf '    %-45s %-5s %s\n' "*._report._dmarc.${reports}" "TXT" "\"v=DMARC1\""
@@ -388,6 +434,10 @@ check_dns() {
       ok "${host} → ${addrs}"
     fi
   done
+
+  if [[ -n "$www_host" && -z "$(resolve "$www_host")" ]]; then
+    warn "${www_host} does not resolve yet: its redirect to ${app_host} starts working once it does."
+  fi
 
   if [[ $missing -eq 1 ]]; then
     warn "HTTPS certificates can't be issued until these hostnames resolve to this server."

@@ -29,7 +29,7 @@ class ReportAuthorisationCheck
         }
 
         return new CheckResult('rua_auth', CheckResult::ERROR, null, ['name' => $name], [
-            Issue::error('not_authorised', 'Our reporting domain is not yet authorised to receive reports for this domain, so some providers (including Google) will not send them.', "This is a one-off setting on our side, not yours: your MSP needs to publish TXT \"v=DMARC1\" at *._report._dmarc.{$reportsDomain}."),
+            Issue::error('not_authorised', 'Our reporting domain is not yet authorized to receive reports for this domain, so some providers (including Google) will not send them.', "This is a one-off setting on our side, not yours: your MSP needs to publish TXT \"v=DMARC1\" at *._report._dmarc.{$reportsDomain}."),
         ]);
     }
 }

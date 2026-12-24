@@ -21,7 +21,7 @@ class EnforceTenantMfa
         if ($tenant?->require_mfa && $user && ! $user->getAppAuthenticationSecret() && ! SsoLogin::covers($request->session(), $tenant)) {
             $profile = Filament::getProfileUrl();
             if ($profile && ! $request->is(ltrim(parse_url($profile, PHP_URL_PATH), '/'))) {
-                return redirect($profile)->with('status', 'Your organisation requires two-factor authentication.');
+                return redirect($profile)->with('status', 'Your organization requires two-factor authentication.');
             }
         }
 

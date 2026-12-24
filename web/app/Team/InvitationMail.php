@@ -25,7 +25,7 @@ class InvitationMail extends Mailable
         return new Content(markdown: 'mail.invitation', with: [
             'inv' => $this->invitation,
             'url' => $this->url,
-            // Organisations created from a public account request are on the free service (no tech support).
+            // Organizations created from a public account request are on the free service (no tech support).
             'freeAccount' => AccountRequest::where('tenant_id', $this->invitation->tenant_id)->exists(),
             'repoUrl' => config('dmarc.public_site.repo_url'),
         ]);

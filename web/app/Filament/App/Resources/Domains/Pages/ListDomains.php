@@ -41,7 +41,7 @@ class ListDomains extends ListRecords
                         ->required(),
                 ])
                 ->action(fn (array $data) => $this->bulkAdd((string) $data['domains'])),
-            CreateAction::make(),
+            CreateAction::make()->label('Add a domain')->icon(Heroicon::Plus),
         ];
     }
 

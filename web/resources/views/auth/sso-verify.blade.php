@@ -6,8 +6,8 @@
     <form method="post" action="{{ route('sso.verify') }}">
         @csrf
         <label for="code">Code</label>
-        <input id="code" name="code" required autofocus autocomplete="one-time-code" maxlength="64">
-        @error('code')<div class="error">{{ $message }}</div>@enderror
-        <button type="submit">Verify</button>
+        <input type="text" id="code" name="code" required autofocus autocomplete="one-time-code" maxlength="64">
+        @error('code')<div class="error" role="alert">{{ $message }}</div>@enderror
+        <button class="button" type="submit">Verify</button>
     </form>
 @endsection
