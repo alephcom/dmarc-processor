@@ -165,7 +165,7 @@ class ReportExtractor
     private function splitMultipart(string $body, string $boundary): array
     {
         if (strlen($boundary) > self::MAX_BOUNDARY_BYTES) {
-            return [];
+            throw new ReportParseException('MIME boundary exceeds size limit');
         }
         $pattern = '/^'.preg_quote('--'.$boundary, '/').'(--)?[ \t]*\r?$/m';
         $parts = [];

@@ -109,10 +109,14 @@ class ReportExtractorTest extends TestCase
 
     public function test_rejects_attachments_that_together_exceed_the_size_limit(): void
     {
-        // Each attachment is within its own limit; 60 MB in total is not.
-        $xml = '<?xml version="1.0"?><feedback>'.str_repeat(' ', 6 * 1024 * 1024).'</feedback>';
+        // Each attachment is within its own limits (size and compression ratio); 60 MB in total is not.
+        // Random text keeps the ratio low: highly compressible filler would trip the ratio limit first.
+        $xml = '<?xml version="1.0"?><feedback>'.base64_encode(random_bytes(9 * 1024 * 512)).'</feedback>';
+        $gz = gzencode($xml, 1);
+        $this->assertCount(1, (new ReportExtractor)->extract($this->manyParts(1, 'application/gzip', $gz)));
+
         $this->expectExceptionMessage('size limit');
-        (new ReportExtractor)->extract($this->manyParts(10, 'application/gzip', gzencode($xml, 9)));
+        (new ReportExtractor)->extract($this->manyParts(10, 'application/gzip', $gz));
     }
 
     public function test_rejects_too_many_attachments(): void
@@ -133,6 +137,13 @@ class ReportExtractorTest extends TestCase
         (new ReportExtractor)->extract(str_repeat("X-Pad: y\r\n", 40000)."\r\nbody");
     }
 
+    public function test_rejects_an_oversized_boundary(): void
+    {
+        $boundary = str_repeat('b', 201);
+        $this->expectExceptionMessage('boundary');
+        (new ReportExtractor)->extract("Content-Type: multipart/mixed; boundary={$boundary}\r\n\r\n--{$boundary}--\r\n");
+    }
+
     public function test_newline_heavy_body_does_not_exhaust_memory(): void
     {
         $mail = "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\n".str_repeat("\n", 4 * 1024 * 1024)."\r\n--b--\r\n";
@@ -148,7 +159,9 @@ class ReportExtractorTest extends TestCase
     {
         $extractor = new ReportExtractor;
         $mail = $this->manyParts(ReportExtractor::MAX_ATTACHMENTS, 'text/xml', $this->xml);
-        $this->assertCount(ReportExtractor::MAX_ATTACHMENTS, $extractor->extract($mail));
-        $this->assertCount(ReportExtractor::MAX_ATTACHMENTS, $extractor->extract($mail));
+        // 21 parts a time: without a reset, the fifth call would pass MAX_PARTS.
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertCount(ReportExtractor::MAX_ATTACHMENTS, $extractor->extract($mail));
+        }
     }
 }

@@ -110,7 +110,7 @@ A receive-only SMTP server. It does not relay mail, deliver it locally or send a
 1. `/internal/ingest` verifies the HMAC, stores the raw `.eml` (gzip-compressed) in `storage/raw/`, creates an `inbound_messages` row and dispatches `ParseInboundMessage`.
 2. **Parsing**
    - Extract attachments: `.xml`, `.xml.gz`, `.zip` (also a bare gzip/zip body)
-   - Safety: XXE disabled; limit on decompressed size (50 MB per message, all attachments together) and ratio (zip-bomb guard); max 1 XML file per zip, 20 report attachments, 100 MIME parts and 256 KB of headers per part
+   - Safety: XXE disabled; limit on decompressed size (50 MB per message, all attachments together) and ratio (zip-bomb guard); max 1 XML file per zip, 20 report attachments, 100 MIME parts, 256 KB of headers per part and 200-byte MIME boundaries
    - Validate against the RFC 7489 aggregate schema, tolerating common real-world deviations (e.g. Microsoft/Yahoo quirks, missing optional elements)
    - Reject implausible values: a date range before 2012, ending before it begins or more than 2 days in the future, or more than 1 billion messages
    - Deduplicate on `(reporter_org, report_id, policy_domain)`
