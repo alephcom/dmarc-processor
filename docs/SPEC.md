@@ -234,6 +234,7 @@ Charts show messages passing vs failing DMARC as stacked bars (daily; weekly for
   - Reporter breakdown (Google, Microsoft, Yahoo…)
   - **Raw reports** (Domain → Raw reports): every report received, newest first, filterable by reporter; per report the individual records (source IP, count, disposition, DKIM/SPF results and alignment, header from; largest 500 shown) and a download of the original XML, re-extracted from the stored raw message (only the XML, never the email). Same access as the domain page.
 - **CSV export** on the domain tables (dashboard and MSP overview), senders and raw reports: the rows the table shows (search, filters, sort) with its visible columns, up to 20,000 rows. Cells starting with `= + - @` are prefixed with `'` so report-supplied text can't run as a spreadsheet formula.
+- `openspout/openspout` (Filament's XLSX dependency) is left out via `replace` in `web/composer.json`: CSV export is our own code, and the package carried a security advisory. Before using Filament's `ExportAction`, `ImportAction` or an `Exporter`/`Importer`, remove that entry and run `composer update`.
 - **Source drill-down:** IPs, rDNS, header_from/envelope_from pairs, DKIM selectors seen, failing reasons, and suggested fixes (e.g. "Add `include:sendgrid.net` to SPF", "Enable DKIM signing in Mailchimp")
 
 ### Sender identification
