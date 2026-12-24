@@ -27,6 +27,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Throwable;
@@ -104,6 +105,19 @@ final class ChannelSchema
             ->icon(Heroicon::OutlinedPaperAirplane)
             ->color('gray')
             ->action(function (NotificationChannel $record) {
+                // Each test sends to an address or URL the tenant chose: cap per channel and per tenant.
+                $limits = ["channel-test:{$record->id}" => [3, 60], "channel-test-tenant:{$record->tenant_id}" => [20, 3600]];
+                foreach ($limits as $key => [$max]) {
+                    if (RateLimiter::tooManyAttempts($key, $max)) {
+                        Notification::make()->title('Too many tests')->body('Try again in '.RateLimiter::availableIn($key).' seconds.')->warning()->send();
+
+                        return;
+                    }
+                }
+                foreach ($limits as $key => [, $seconds]) {
+                    RateLimiter::hit($key, $seconds);
+                }
+
                 $alert = new Alert([
                     'type' => AlertType::NewSender->value, 'severity' => Severity::INFO,
                     'title' => 'Test alert from '.config('app.name'),

@@ -18,6 +18,8 @@ Route::middleware('throttle:20,1')->group(function () {
 });
 
 Route::middleware('throttle:30,1')->group(function () {
+    Route::get('auth/sso/verify', [SsoController::class, 'challenge'])->name('sso.verify');
+    Route::post('auth/sso/verify', [SsoController::class, 'verify']);
     Route::get('auth/sso/{provider}/redirect', [SsoController::class, 'redirect'])->whereIn('provider', ['google', 'microsoft'])->name('sso.redirect');
     Route::get('auth/sso/{provider}/callback', [SsoController::class, 'callback'])->whereIn('provider', ['google', 'microsoft'])->name('sso.callback');
 });

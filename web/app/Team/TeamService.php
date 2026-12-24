@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * All changes to who belongs to a tenant go through here, so the role rules are enforced in one place:
@@ -19,6 +20,12 @@ use Illuminate\Support\Facades\Mail;
 class TeamService
 {
     public const ROLES = [User::ROLE_OWNER => 'Owner', User::ROLE_ADMIN => 'Admin', User::ROLE_VIEWER => 'Viewer'];
+
+    public const INVITES_PER_HOUR = 20;
+
+    public const INVITES_PER_DAY = 50;
+
+    public const INVITES_PER_ADDRESS_PER_DAY = 5;
 
     /** @return array<string, string> roles $actor may hand out in $tenant */
     public function assignableRoles(User $actor, Tenant $tenant): array
@@ -37,6 +44,7 @@ class TeamService
         if ($tenant->users()->where('email', $email)->exists()) {
             throw new TeamRuleException("{$email} is already a member.");
         }
+        $this->throttleInvitation($tenant, $email, $by);
         [$invitation, $token] = Invitation::issue($tenant, $email, $role, $by);
         Mail::to($email)->send(new InvitationMail($invitation, route('invitations.show', $token)));
 
@@ -86,6 +94,28 @@ class TeamService
 
             return $m;
         });
+    }
+
+    /** Invitations send mail to any address a tenant admin types, so cap them. MSP admins are exempt. */
+    private function throttleInvitation(Tenant $tenant, string $email, User $by): void
+    {
+        if ($by->is_super_admin) {
+            return;
+        }
+        // [key, attempts, seconds]
+        $limits = [
+            ["invite:tenant-hour:{$tenant->id}", self::INVITES_PER_HOUR, 3600],
+            ["invite:tenant-day:{$tenant->id}", self::INVITES_PER_DAY, 86400],
+            ['invite:address:'.hash('sha256', $email), self::INVITES_PER_ADDRESS_PER_DAY, 86400],
+        ];
+        foreach ($limits as [$key, $max]) {
+            if (RateLimiter::tooManyAttempts($key, $max)) {
+                throw new TeamRuleException('Too many invitations. Try again in '.max(1, (int) ceil(RateLimiter::availableIn($key) / 60)).' minutes.');
+            }
+        }
+        foreach ($limits as [$key, , $seconds]) {
+            RateLimiter::hit($key, $seconds);
+        }
     }
 
     private function assertCanGrant(User $by, Tenant $tenant, string $role): void

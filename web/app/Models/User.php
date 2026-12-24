@@ -42,6 +42,12 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
         ];
     }
 
+    protected static function booted(): void
+    {
+        // The database cascade fires no model events: remove memberships here so the removal is remembered.
+        static::deleting(fn (User $user) => Membership::where('user_id', $user->id)->get()->each->delete());
+    }
+
     public function tenants(): BelongsToMany
     {
         return $this->belongsToMany(Tenant::class)->withPivot('role')->withTimestamps();
