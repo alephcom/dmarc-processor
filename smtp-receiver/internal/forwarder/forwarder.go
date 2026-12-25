@@ -174,7 +174,9 @@ func (f *Forwarder) deliver(ctx context.Context, m spool.Meta) (err error, perma
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		return nil, false
 	case resp.StatusCode == http.StatusRequestTimeout, resp.StatusCode == http.StatusTooManyRequests,
-		resp.StatusCode == http.StatusUnauthorized: // 401: likely clock skew or secret rotation; keep retrying
+		// 401: likely clock skew or secret rotation. 403/404: a proxy or firewall in the way. Keep retrying.
+		resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden,
+		resp.StatusCode == http.StatusNotFound:
 		return fmt.Errorf("ingest: status %d: %s", resp.StatusCode, snippet), false
 	case resp.StatusCode >= 400 && resp.StatusCode < 500:
 		return fmt.Errorf("ingest rejected: status %d: %s", resp.StatusCode, snippet), true

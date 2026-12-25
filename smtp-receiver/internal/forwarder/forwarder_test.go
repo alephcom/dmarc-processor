@@ -114,6 +114,19 @@ func TestPermanentRejectionDeadLetters(t *testing.T) {
 	}
 }
 
+func TestProxyErrorsAreRetried(t *testing.T) {
+	for _, status := range []int{401, 403, 404} {
+		sp, _ := newSpoolWith(t, time.Now())
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
+		f := &Forwarder{Spool: sp, AppURL: srv.URL, Secret: secret, RetryFor: time.Hour, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+		f.ProcessOnce(context.Background())
+		srv.Close()
+		if p, _ := sp.Pending(); len(p) != 1 || sp.DeadCount() != 0 {
+			t.Fatalf("expected %d to be retried", status)
+		}
+	}
+}
+
 func TestBackoff(t *testing.T) {
 	if Backoff(1) != 30*time.Second || Backoff(2) != time.Minute || Backoff(20) != time.Hour {
 		t.Fatal("unexpected backoff values")

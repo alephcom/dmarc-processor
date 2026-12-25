@@ -3,7 +3,9 @@ package validator
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -40,7 +42,7 @@ type entry struct {
 	expires time.Time
 }
 
-// HTTPChecker asks the app GET /internal/recipients/{token}: 200 = valid, 404 = unknown.
+// HTTPChecker asks the app GET /internal/recipients/{token}: 200 = valid, 404 {"valid":false} = unknown.
 type HTTPChecker struct {
 	BaseURL string
 	Secret  []byte
@@ -78,14 +80,21 @@ func (c *HTTPChecker) Valid(ctx context.Context, token string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
 
 	var valid bool
 	switch resp.StatusCode {
 	case http.StatusOK:
 		valid = true
 	case http.StatusNotFound:
-		valid = false
+		// Only the app's own answer counts. A bare 404 means a proxy isn't routing to the app, and
+		// rejecting on that would bounce real reports for good.
+		var body struct {
+			Valid *bool `json:"valid"`
+		}
+		if json.NewDecoder(io.LimitReader(resp.Body, 512)).Decode(&body) != nil || body.Valid == nil || *body.Valid {
+			return false, fmt.Errorf("recipient check: 404 that didn't come from the app")
+		}
 	default:
 		return false, fmt.Errorf("recipient check: unexpected status %d", resp.StatusCode)
 	}

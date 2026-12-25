@@ -4,7 +4,7 @@
 #
 #   On the old server:  sudo scripts/migrate.sh export [--out DIR] [--restart] [-y]
 #   Copy the bundle:    scp dmarc-migration-*.tar new-server:
-#   On the new server:  sudo scripts/migrate.sh import FILE [--force] [-y]
+#   On the new server:  sudo scripts/migrate.sh import FILE [--force] [--no-start] [-y]
 #
 # export  stops the stack, dumps the database and archives .env and the volumes
 #         (raw emails, receiver spool, Redis queue, Caddy certificates) into one
@@ -13,6 +13,9 @@
 # import  run from a fresh clone of the repository. Installs Docker if needed,
 #         restores everything, then runs install.sh. Refuses to overwrite an
 #         existing .env or data unless --force.
+#
+# import --no-start restores the data without starting anything, for when the new server is set up
+# differently (e.g. behind a tunnel with a mail relay): then run sudo ./install.sh --reconfigure.
 #
 # Afterwards, point the A/AAAA records of APP_HOST and MX_HOSTNAME at the new
 # server. See docs/OPERATIONS.md, "Moving to a new server".
@@ -44,7 +47,7 @@ on_err() {
 trap 'on_err "${LINENO}" "${BASH_COMMAND}"' ERR
 
 usage() {
-  sed -n '3,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
@@ -166,10 +169,11 @@ do_export() {
 # ---------------------------------------------------------------- import
 
 do_import() {
-  local file="" force=0
+  local file="" force=0 start=1
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --force) force=1 ;;
+      --no-start) start=0 ;;
       -y|--yes) ASSUME_YES=1 ;;
       -h|--help) usage ;;
       -*) die "Unknown option: $1 (see --help)" ;;
@@ -233,7 +237,7 @@ do_import() {
   [[ -f .env ]] && cp .env ".env.before-migration-$(date +%Y%m%d-%H%M%S)"
   (umask 077 && cp "${work}/env" .env)
   ok ".env"
-  check_ports   # from install.sh; which ports are needed depends on .env
+  if [[ $start -eq 1 ]]; then check_ports; fi   # from install.sh; which ports are needed depends on .env
 
   step "Restoring volumes"
   for v in "${VOLUMES[@]}"; do
@@ -256,6 +260,13 @@ do_import() {
   gunzip -c "${work}/database.sql.gz" \
     | in_mariadb 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"'
   ok "Database restored ($(in_mariadb 'mariadb -N -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" -e "select count(*) from users"') users)"
+
+  if [[ $start -eq 0 ]]; then
+    compose stop mariadb
+    ok "Data restored; nothing is running (--no-start)"
+    printf '\nNext: sudo ./install.sh --reconfigure\n'
+    return 0
+  fi
 
   step "Running the installer"
   local args=()

@@ -45,34 +45,11 @@ class InstallCommandTest extends TestCase
             ->assertFailed();
     }
 
-    public function test_email_routing_installs_expect_cloudflare_mx_records(): void
+    public function test_relay_installs_are_told_to_point_the_mx_host_at_the_relay(): void
     {
-        config(['dmarc.cloudflare_email_routing' => true]);
-        $dns = new ArrayResolver;
-        $dns->set('reports.msp.test', 'MX', ['mx.reports.msp.test']);
-        $this->app->instance(Resolver::class, $dns);
-        $this->artisan('dmarc:install --check')
-            ->expectsOutputToContain('Enable Cloudflare Email Routing for reports.msp.test')
-            ->doesntExpectOutputToContain('MX host address')
-            ->doesntExpectOutputToContain('MX 10 mx.reports.msp.test')
-            ->assertFailed();
-    }
-
-    public function test_passes_with_email_routing_in_place(): void
-    {
-        config(['dmarc.cloudflare_email_routing' => true]);
-        $dns = new class extends ArrayResolver
-        {
-            public function txt(string $name): array
-            {
-                return str_ends_with($name, '._report._dmarc.reports.msp.test') ? ['v=DMARC1'] : parent::txt($name);
-            }
-        };
-        $dns->set('reports.msp.test', 'MX', ['route1.mx.cloudflare.net'])->set('dmarc.msp.test', 'A', ['203.0.113.10']);
-        $this->app->instance(Resolver::class, $dns);
-        User::factory()->create()->forceFill(['is_super_admin' => true])->save();
-
-        $this->artisan('dmarc:install --check')->expectsOutputToContain('All required checks passed.')->assertSuccessful();
+        config(['dmarc.remote_receiver' => true]);
+        $this->app->instance(Resolver::class, new ArrayResolver);
+        $this->artisan('dmarc:install --check')->expectsOutputToContain('pointing at the mail relay')->assertFailed();
     }
 
     public function test_passes_when_everything_is_in_place(): void

@@ -1,5 +1,5 @@
-# Used when the web UI is behind Cloudflare Tunnel and report mail comes through Cloudflare Email Routing
-# (docker-compose.email-routing.yml).
+# Used when the web UI is behind Cloudflare Tunnel and report mail is received by a separate relay server
+# (docker-compose.remote-receiver.yml).
 # cloudflared connects to port 8081, which is not published, so nothing can reach the web UI around Cloudflare.
 {
 	email {$ACME_EMAIL}
@@ -14,7 +14,7 @@ http://{$APP_HOST}:8081 {
 	@http header X-Forwarded-Proto http
 	redir @http https://{$APP_HOST}{uri} permanent
 
-	# The Email Worker reaches the two ingest endpoints from outside; the app rejects unsigned requests.
+	# The relay reaches the two ingest endpoints from outside; the app rejects unsigned requests.
 	@internal {
 		path /internal/*
 		not path /internal/ingest /internal/recipients/*

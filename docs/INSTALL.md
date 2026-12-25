@@ -194,60 +194,68 @@ Cloudflare Access is a good extra lock on `/admin`. Don't put it on the whole si
 
 To go back, restore the A/AAAA records, open port 443, and answer no when you run the installer with `--reconfigure`.
 
-## 9. Receiving reports through Cloudflare Email Routing (optional)
+## 9. Separate mail relay (optional)
 
-For a server that can't accept mail on port 25. Cloudflare receives the reports and the Email Worker in `cloudflare-email-worker/` delivers them to the app through your tunnel. Nothing on your server is open to the internet and `smtp-receiver` isn't run. The Worker keeps each message in an R2 bucket until the app accepts it, retrying every 5 minutes for up to 7 days.
+For an app server that can't accept mail on port 25. A small relay server runs only `smtp-receiver` (and Caddy, for its certificate) and delivers reports to the app over HTTPS through the tunnel, signed with `INGEST_HMAC_SECRET`. The app server opens no ports.
 
-**You need**
-- The tunnel from section 8.
-- A **whole domain** (a Cloudflare zone) used only for reports, e.g. `example-msp-reports.com`. Email Routing's catch-all doesn't cover [subdomains](https://developers.cloudflare.com/email-service/configuration/subdomains/), and every customer domain has its own reporting address. Email Routing replaces the domain's MX records, so don't use a domain that has other mail.
-- Node.js 22 on your own computer, to deploy the Worker.
-
-Choose the reports domain before adding customers: it's part of each customer's DMARC record.
-
-### The app
-
-Run `sudo ./install.sh --reconfigure`, turn on Cloudflare Tunnel, then answer yes to Email Routing and give the reports domain. That sets:
-
-```
-REPORTS_DOMAIN=example-msp-reports.com
-CLOUDFLARE_EMAIL_ROUTING=true
-COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel.yml:docker-compose.email-routing.yml
-```
-
-`MX_HOSTNAME` is then unused. In the reports domain's DNS, add the record that lets providers send reports for every customer domain:
-
-| Name | Type | Value |
+| Server | Runs | Inbound ports |
 |---|---|---|
-| `*._report._dmarc.example-msp-reports.com` | TXT | `v=DMARC1` |
+| App | everything except `smtp-receiver`, behind the tunnel (section 8) | none |
+| Relay | `smtp-receiver`, Caddy | 25 and 80 |
 
-### The Worker
+`REPORTS_DOMAIN`, `MX_HOSTNAME` and the MX records don't change, and `MX_HOSTNAME` points at the relay. While the app is unreachable, the relay keeps accepted reports and retries for 72 hours, and tells senders to try the rest again later.
 
-1. Edit `cloudflare-email-worker/wrangler.toml`: set `APP_URL` (the web UI) and `REPORTS_DOMAIN`.
-2. From `cloudflare-email-worker/`, sign in, create the bucket (Cloudflare may ask you to enable R2 first) and deploy:
+**App server:** run `sudo ./install.sh --reconfigure`, turn on Cloudflare Tunnel and answer yes to the relay question. That sets:
+
+```
+REMOTE_RECEIVER=true
+COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel.yml:docker-compose.remote-receiver.yml
+```
+
+**Relay:** clone the repository and create `.env` (mode 600) with:
+
+```
+COMPOSE_FILE=docker-compose.relay.yml
+REPORTS_DOMAIN=reports.example-msp.com
+MX_HOSTNAME=mx.reports.example-msp.com
+ACME_EMAIL=ops@example-msp.com
+RELAY_APP_URL=https://dmarc.example-msp.com
+INGEST_HMAC_SECRET=the value from the app server's .env
+```
+
+```bash
+docker compose up -d --build
+```
+
+Update the relay the same way after `git pull`; don't run `install.sh` on it. Cloudflare's bot and firewall rules must not challenge `/internal/*` on the web UI hostname, and don't put Cloudflare Access on that path.
+
+### Turning an existing server into the relay
+
+This moves the app and its history to a new server and leaves mail arriving where it does now. Senders retry reports that arrive during the move.
+
+1. **Both servers:** get the same, current version of the repository (`git pull`). Don't rebuild the existing server yet.
+2. **Existing server:** stop it and write the bundle, then copy it across. It contains secrets.
    ```bash
-   npx wrangler login
+   sudo scripts/migrate.sh export
+   ```
+3. **New server:** restore the data without starting anything, then configure it as the app server above. On Arcane, clone into a folder named `dmarc` in its projects directory.
+   ```bash
+   sudo scripts/migrate.sh import ~/dmarc-migration-YYYYMMDD-HHMMSS.tar --no-start
    ```
    ```bash
-   npx wrangler r2 bucket create dmarc-spool
+   sudo ./install.sh --reconfigure
    ```
+4. **Cloudflare:** delete the A/AAAA records for the web UI hostname and add it to the tunnel (section 8). Leave the MX host's records alone. Sign in and check your history is there.
+5. **Existing server:** in `.env`, set `COMPOSE_FILE=docker-compose.relay.yml` and add `RELAY_APP_URL=https://<web UI hostname>`, then:
    ```bash
-   npx wrangler deploy
+   docker compose up -d --build --remove-orphans
    ```
-3. Give it the secret, pasting the value of `INGEST_HMAC_SECRET` from the server's `.env`:
+6. **Check:** `docker compose logs -f smtp-receiver` on the relay, and send a test report:
    ```bash
-   npx wrangler secret put INGEST_HMAC_SECRET
+   scripts/smtp-test.py mx.reports.example-msp.com --to rua-<token>@reports.example-msp.com --domain customer.com
    ```
-4. In the Cloudflare dashboard, enable **Email Routing** for the reports domain and accept the DNS records it adds.
-5. Under its routing rules, set the **Catch-all address** to **Send to a Worker** → `dmarc-email`, and enable it.
 
-### Check it
-
-- `docker compose exec web php artisan dmarc:install --check`
-- Add a test domain in the app, then email its `rua-…` address from any mailbox. It appears under **Admin → Ingest queue** (it isn't a report, so it won't import). Mail to any other address on the reports domain bounces.
-- `npx wrangler tail` shows what the Worker is doing.
-
-If nothing arrives, check that Cloudflare's bot or firewall rules aren't blocking requests to `/internal/*` on the web UI hostname. Don't put Cloudflare Access on that path.
+The old database and report files stay in the relay's Docker volumes. Keep them until you're satisfied, as a fallback; going back means losing anything received after the export. Then delete the bundle, and remove the `dmarc_mariadb_data`, `dmarc_app_storage` and `dmarc_redis_data` volumes and the unneeded secrets from the relay's `.env`.
 
 ## 10. Next
 

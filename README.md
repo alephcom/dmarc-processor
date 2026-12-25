@@ -11,7 +11,6 @@ See [`docs/SPEC.md`](docs/SPEC.md) for the full design.
 | Path | What |
 |---|---|
 | `smtp-receiver/` | Go, receive-only SMTP server. Accepts mail only for registered `rua-<token>@<reports domain>` addresses, spools to disk, forwards to the app with HMAC-signed HTTP. |
-| `cloudflare-email-worker/` | Optional Cloudflare Email Worker that replaces `smtp-receiver` where port 25 isn't available. |
 | `web/` | Laravel 13 + Filament 5 app: ingest API, report parser, rollups, `/admin` (MSP) and `/app` (tenant) panels. |
 | `docker/` | Caddy config. |
 | `docker-compose.yml` | Production stack: caddy, web, worker (Horizon), scheduler, smtp-receiver, MariaDB, Redis. |

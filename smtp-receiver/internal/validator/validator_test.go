@@ -44,6 +44,7 @@ func TestHTTPCheckerCachesAndSigns(t *testing.T) {
 			return
 		}
 		w.WriteHeader(404)
+		w.Write([]byte(`{"valid":false}`))
 	}))
 	defer srv.Close()
 
@@ -69,5 +70,14 @@ func TestHTTPCheckerServerErrorIsError(t *testing.T) {
 	c := NewHTTPChecker(srv.URL, []byte("secret"), time.Minute)
 	if _, err := c.Valid(context.Background(), "aaaaaaaaaa"); err == nil {
 		t.Fatal("expected error on 500")
+	}
+}
+
+func TestHTTPCheckerIgnoresNotFoundFromAProxy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(404) }))
+	defer srv.Close()
+	c := NewHTTPChecker(srv.URL, []byte("secret"), time.Minute)
+	if _, err := c.Valid(context.Background(), "aaaaaaaaaa"); err == nil {
+		t.Fatal("expected an error, not a rejection, on a 404 without the app's answer")
 	}
 }

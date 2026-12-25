@@ -1,0 +1,13 @@
+# Used on a mail relay (docker-compose.relay.yml): only for the certificate smtp-receiver uses for STARTTLS.
+{
+	email {$ACME_EMAIL}
+}
+
+{$MX_HOSTNAME} {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+	respond "This host only receives DMARC reports by email." 404
+}

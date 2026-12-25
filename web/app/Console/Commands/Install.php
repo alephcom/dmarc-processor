@@ -42,10 +42,7 @@ class Install extends Command
         $secretOk = strlen((string) config('dmarc.ingest_hmac_secret')) >= 32;
         $this->check($secretOk, 'Ingest secret', $secretOk ? 'Set' : 'Missing or shorter than 32 characters', 'Generate one with: openssl rand -hex 32 (same value for the smtp-receiver)');
         $this->check($reports !== '' && ! str_ends_with($reports, 'localhost'), 'Reports domain', $reports ?: '(not set)', 'Set REPORTS_DOMAIN, e.g. reports.example-msp.com');
-        $emailRouting = (bool) config('dmarc.cloudflare_email_routing');
-        if (! $emailRouting) {
-            $this->check($mx !== '' && ! str_ends_with($mx, 'localhost'), 'MX hostname', $mx ?: '(not set)', 'Set MX_HOSTNAME, e.g. mx.reports.example-msp.com');
-        }
+        $this->check($mx !== '' && ! str_ends_with($mx, 'localhost'), 'MX hostname', $mx ?: '(not set)', 'Set MX_HOSTNAME, e.g. mx.reports.example-msp.com');
         $this->check(config('queue.default') !== 'sync', 'Queue', (string) config('queue.default'), 'Use QUEUE_CONNECTION=redis so report processing runs in the background', warnOnly: true);
         $this->check(! in_array(config('mail.default'), ['log', 'array'], true), 'Outbound mail', (string) config('mail.default'), 'Configure MAIL_* so alerts, invitations and summaries are delivered', warnOnly: true);
         if (config('dmarc.public_site.enabled')) {
@@ -68,15 +65,9 @@ class Install extends Command
         if ($reports !== '' && ! str_ends_with($reports, 'localhost')) {
             try {
                 $mxRecords = $dns->mx($reports);
-                if ($emailRouting) {
-                    $routed = collect($mxRecords)->contains(fn (string $host) => str_ends_with(rtrim(strtolower($host), '.'), '.mx.cloudflare.net'));
-                    $this->check($routed, 'MX record', $mxRecords ? "{$reports} → ".implode(', ', $mxRecords) : "no MX for {$reports}",
-                        "Enable Cloudflare Email Routing for {$reports} and send its catch-all to the Email Worker");
-                } else {
-                    $this->check(in_array($mx, $mxRecords, true), 'MX record', $mxRecords ? "{$reports} → ".implode(', ', $mxRecords) : "no MX for {$reports}",
-                        "Publish: {$reports}. MX 10 {$mx}.");
-                    $this->check($dns->hasAddress($mx), 'MX host address', $mx, "Publish an A (and AAAA) record for {$mx} pointing at this server");
-                }
+                $this->check(in_array($mx, $mxRecords, true), 'MX record', $mxRecords ? "{$reports} → ".implode(', ', $mxRecords) : "no MX for {$reports}",
+                    "Publish: {$reports}. MX 10 {$mx}.");
+                $this->check($dns->hasAddress($mx), 'MX host address', $mx, "Publish an A (and AAAA) record for {$mx} pointing at ".(config('dmarc.remote_receiver') ? 'the mail relay' : 'this server'));
                 $probe = 'install-check-'.Str::lower(Str::random(6)).'.example._report._dmarc.'.$reports;
                 $auth = collect($dns->txt($probe))->contains(fn ($t) => (bool) preg_match('/^\s*v=DMARC1/i', $t));
                 $this->check($auth, 'Report authorization', '*._report._dmarc.'.$reports,

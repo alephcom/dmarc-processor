@@ -1,0 +1,46 @@
+# Mail relay: only the SMTP receiver, delivering to an app installed elsewhere through its tunnel (docs/INSTALL.md §9).
+# Set COMPOSE_FILE=docker-compose.relay.yml in the relay's .env. The project name matches docker-compose.yml, so a
+# server that ran the whole stack keeps its certificate and any mail still in the spool.
+name: dmarc
+
+services:
+  # Only obtains and renews the certificate for STARTTLS.
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports: ["80:80"]
+    environment:
+      MX_HOSTNAME: ${MX_HOSTNAME:?set MX_HOSTNAME in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./docker/caddy/Caddyfile.relay:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  smtp-receiver:
+    build: ./smtp-receiver
+    image: dmarc-processor/smtp-receiver:latest
+    restart: unless-stopped
+    # Root only so it can read Caddy's certificate files (0600, owned by root); all capabilities dropped.
+    user: "0:0"
+    cap_drop: [ALL]
+    read_only: true
+    ports: ["25:2525"]
+    environment:
+      REPORTS_DOMAIN: ${REPORTS_DOMAIN:?set REPORTS_DOMAIN in .env}
+      SMTP_HOSTNAME: ${MX_HOSTNAME}
+      # The web UI's public address, e.g. https://dmarc.example-msp.com
+      APP_INTERNAL_URL: ${RELAY_APP_URL:?set RELAY_APP_URL in .env}
+      # Same value as on the app server.
+      INGEST_HMAC_SECRET: ${INGEST_HMAC_SECRET:?set INGEST_HMAC_SECRET in .env}
+      TLS_CERT_FILE: /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${MX_HOSTNAME}/${MX_HOSTNAME}.crt
+      TLS_KEY_FILE: /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${MX_HOSTNAME}/${MX_HOSTNAME}.key
+    volumes:
+      - smtp_spool:/spool
+      - caddy_data:/caddy:ro
+    depends_on: [caddy]
+
+volumes:
+  caddy_data:
+  caddy_config:
+  smtp_spool:

@@ -1,0 +1,11 @@
+# Report mail is received by smtp-receiver on a separate relay server (docker-compose.relay.yml, docs/INSTALL.md §9),
+# so this server opens no ports. Used on top of docker-compose.tunnel.yml:
+# COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel.yml:docker-compose.remote-receiver.yml
+services:
+  smtp-receiver:
+    profiles: [smtp]
+
+  caddy:
+    ports: !reset []
+    volumes:
+      - ./docker/caddy/Caddyfile.remote-receiver:/etc/caddy/Caddyfile:ro
