@@ -30,7 +30,7 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login()
             ->passwordReset()
-            ->profile()
+            ->profile(isSimple: false)
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->brandName(config('app.name').' · MSP Admin')
             ->brandLogo(fn () => view('filament.brand-logo', ['name' => config('app.name').' · MSP Admin']))
