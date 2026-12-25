@@ -153,6 +153,8 @@ If the new server has a different IP, update any firewall allow-lists and the re
    ```
    Recipients that don't match a domain are rejected with `550`, which is expected for junk mail.
 
+**With Cloudflare Email Routing** (INSTALL.md §9), steps 3 and 4 and the next item don't apply. Run `npx wrangler tail` in `cloudflare-email-worker/`. In the `dmarc-spool` R2 bucket, `pending/` holds messages waiting for the app (`401` in the log means `INGEST_HMAC_SECRET` differs; `404` means `docker-compose.email-routing.yml` isn't in `COMPOSE_FILE`) and `dead/` holds those given up on.
+
 **Messages stuck in the receiver**
 `smtp_receiver_spool_pending` keeps growing when the receiver can't reach the app. Check that `web` is healthy and that `INGEST_HMAC_SECRET` matches. If it doesn't, the receiver logs `401` responses. After 72 hours, undeliverable messages move to the spool's `dead/` directory inside the `smtp_spool` volume.
 

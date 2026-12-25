@@ -194,6 +194,61 @@ Cloudflare Access is a good extra lock on `/admin`. Don't put it on the whole si
 
 To go back, restore the A/AAAA records, open port 443, and answer no when you run the installer with `--reconfigure`.
 
-## 9. Next
+## 9. Receiving reports through Cloudflare Email Routing (optional)
+
+For a server that can't accept mail on port 25. Cloudflare receives the reports and the Email Worker in `cloudflare-email-worker/` delivers them to the app through your tunnel. Nothing on your server is open to the internet and `smtp-receiver` isn't run. The Worker keeps each message in an R2 bucket until the app accepts it, retrying every 5 minutes for up to 7 days.
+
+**You need**
+- The tunnel from section 8.
+- A **whole domain** (a Cloudflare zone) used only for reports, e.g. `example-msp-reports.com`. Email Routing's catch-all doesn't cover [subdomains](https://developers.cloudflare.com/email-service/configuration/subdomains/), and every customer domain has its own reporting address. Email Routing replaces the domain's MX records, so don't use a domain that has other mail.
+- Node.js 22 on your own computer, to deploy the Worker.
+
+Choose the reports domain before adding customers: it's part of each customer's DMARC record.
+
+### The app
+
+Run `sudo ./install.sh --reconfigure`, turn on Cloudflare Tunnel, then answer yes to Email Routing and give the reports domain. That sets:
+
+```
+REPORTS_DOMAIN=example-msp-reports.com
+CLOUDFLARE_EMAIL_ROUTING=true
+COMPOSE_FILE=docker-compose.yml:docker-compose.tunnel.yml:docker-compose.email-routing.yml
+```
+
+`MX_HOSTNAME` is then unused. In the reports domain's DNS, add the record that lets providers send reports for every customer domain:
+
+| Name | Type | Value |
+|---|---|---|
+| `*._report._dmarc.example-msp-reports.com` | TXT | `v=DMARC1` |
+
+### The Worker
+
+1. Edit `cloudflare-email-worker/wrangler.toml`: set `APP_URL` (the web UI) and `REPORTS_DOMAIN`.
+2. From `cloudflare-email-worker/`, sign in, create the bucket (Cloudflare may ask you to enable R2 first) and deploy:
+   ```bash
+   npx wrangler login
+   ```
+   ```bash
+   npx wrangler r2 bucket create dmarc-spool
+   ```
+   ```bash
+   npx wrangler deploy
+   ```
+3. Give it the secret, pasting the value of `INGEST_HMAC_SECRET` from the server's `.env`:
+   ```bash
+   npx wrangler secret put INGEST_HMAC_SECRET
+   ```
+4. In the Cloudflare dashboard, enable **Email Routing** for the reports domain and accept the DNS records it adds.
+5. Under its routing rules, set the **Catch-all address** to **Send to a Worker** → `dmarc-email`, and enable it.
+
+### Check it
+
+- `docker compose exec web php artisan dmarc:install --check`
+- Add a test domain in the app, then email its `rua-…` address from any mailbox. It appears under **Admin → Ingest queue** (it isn't a report, so it won't import). Mail to any other address on the reports domain bounces.
+- `npx wrangler tail` shows what the Worker is doing.
+
+If nothing arrives, check that Cloudflare's bot or firewall rules aren't blocking requests to `/internal/*` on the web UI hostname. Don't put Cloudflare Access on that path.
+
+## 10. Next
 
 See [OPERATIONS.md](OPERATIONS.md) for upgrades, backups, moving to a new server, monitoring and troubleshooting.

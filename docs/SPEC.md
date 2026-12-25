@@ -105,6 +105,19 @@ A receive-only SMTP server. It does not relay mail, deliver it locally or send a
 
 ---
 
+### Alternative: Cloudflare Email Routing (`cloudflare-email-worker/`)
+
+For servers without inbound port 25. The reports domain is a whole Cloudflare zone whose catch-all goes to an Email Worker (catch-all rules don't cover subdomains); `smtp-receiver` isn't run (`docker-compose.email-routing.yml`, `CLOUDFLARE_EMAIL_ROUTING=true`).
+
+- Rejects addresses the app reports as unknown, and messages over 10 MB
+- Stores the message in R2, then POSTs it to `/internal/ingest` with the same HMAC signature; deletes it on 2xx
+- A 5-minute cron retries pending messages, 20 per run, oldest first. `413`/`422`, or 7 days of failures, move a message to `dead/`
+- If the app can't be reached to check an address, the message is accepted and checked on delivery
+- No sender IP or HELO is available, so `remote_ip` is empty
+- `dmarc:install` expects Cloudflare's MX records and no MX host
+
+---
+
 ## 4. Report processing (Laravel)
 
 1. `/internal/ingest` verifies the HMAC, stores the raw `.eml` (gzip-compressed) in `storage/raw/`, creates an `inbound_messages` row and dispatches `ParseInboundMessage`.
@@ -362,7 +375,7 @@ No server-side PDF engine in v1; one could be added later by rendering the same 
 
 - Tenant isolation is enforced by global scopes and policies, with tests that try cross-tenant access on every resource
 - Internal endpoints (`/internal/*`):
-  - Reachable only on the Docker network (blocked at Caddy)
+  - Reachable only on the Docker network (blocked at Caddy), except that with Email Routing `docker/caddy/Caddyfile.email-routing` exposes `/internal/ingest` (15 MB body limit) and `/internal/recipients/*` through the tunnel for the Worker
   - HMAC-signed with a timestamp (±5 min) to prevent replay
 - XML parsing is hardened (no external entities, size/depth limits)
 - Outgoing mail uses Laravel's secured Markdown encoding, so text from requests, organizations or reports can't become a link
@@ -388,6 +401,7 @@ INGEST_HMAC_SECRET=...
 MAIL_*            # outbound SMTP relay for alerts/digests
 IPINFO_TOKEN=...  # optional; DB-IP fallback without a token
 MS_CLIENT_ID / MS_CLIENT_SECRET / GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+CLOUDFLARE_EMAIL_ROUTING=false   # report mail via Cloudflare instead of port 25 (§3)
 PUBLIC_SITE_ENABLED=false   # public home page + free account requests (§8)
 ```
 

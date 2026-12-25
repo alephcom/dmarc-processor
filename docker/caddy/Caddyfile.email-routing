@@ -1,0 +1,42 @@
+# Used when the web UI is behind Cloudflare Tunnel and report mail comes through Cloudflare Email Routing
+# (docker-compose.email-routing.yml).
+# cloudflared connects to port 8081, which is not published, so nothing can reach the web UI around Cloudflare.
+{
+	email {$ACME_EMAIL}
+}
+
+# Web UI
+http://{$APP_HOST}:8081 {
+	encode zstd gzip
+	header -Server
+
+	# Cloudflare reports the visitor's scheme; send plain HTTP visitors to HTTPS.
+	@http header X-Forwarded-Proto http
+	redir @http https://{$APP_HOST}{uri} permanent
+
+	# The Email Worker reaches the two ingest endpoints from outside; the app rejects unsigned requests.
+	@internal {
+		path /internal/*
+		not path /internal/ingest /internal/recipients/*
+	}
+	respond @internal 404
+
+	# A 10 MB message is about 14 MB once base64-encoded.
+	@ingest path /internal/ingest
+	request_body @ingest {
+		max_size 15MB
+	}
+
+	reverse_proxy web:8080 {
+		# Cloudflare sets Cf-Connecting-Ip itself. Without this, every visitor would share cloudflared's
+		# address in rate limits and the audit log.
+		header_up X-Forwarded-For {http.request.header.Cf-Connecting-Ip}
+		header_up X-Forwarded-Proto https
+	}
+}
+
+# Any other name added to the tunnel (WWW_HOST) is sent to APP_HOST.
+http://:8081 {
+	header -Server
+	redir https://{$APP_HOST}{uri} permanent
+}

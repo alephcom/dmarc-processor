@@ -212,7 +212,7 @@ do_import() {
     fi
   fi
 
-  check_requirements   # from install.sh: root/docker access, installs Docker if needed, free ports
+  check_requirements   # from install.sh: root/docker access, installs Docker if needed
 
   local existing=()
   [[ -f .env ]] && existing+=(".env")
@@ -233,6 +233,7 @@ do_import() {
   [[ -f .env ]] && cp .env ".env.before-migration-$(date +%Y%m%d-%H%M%S)"
   (umask 077 && cp "${work}/env" .env)
   ok ".env"
+  check_ports   # from install.sh; which ports are needed depends on .env
 
   step "Restoring volumes"
   for v in "${VOLUMES[@]}"; do

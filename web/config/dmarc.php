@@ -28,6 +28,9 @@ return [
     // The web UI is published through Cloudflare Tunnel, so its DNS record doesn't point at this server.
     'cloudflare_tunnel' => (bool) env('CLOUDFLARE_TUNNEL', false),
 
+    // Report mail arrives through Cloudflare Email Routing and cloudflare-email-worker/, not smtp-receiver.
+    'cloudflare_email_routing' => (bool) env('CLOUDFLARE_EMAIL_ROUTING', false),
+
     // Company branding on printable reports (MSP branding; tenants don't customize). The site itself,
     // including the public pages and emails, is named after APP_NAME.
     'brand_name' => env('DMARC_BRAND_NAME', env('APP_NAME', 'DMARC Monitor')),

@@ -11,6 +11,7 @@
 #   MAIL_PASSWORD MAIL_FROM_ADDRESS [APP_NAME] [IPINFO_TOKEN] [DMARC_BRAND_NAME]
 #   [PUBLIC_SITE_ENABLED=true TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY]   (public page + free account requests)
 #   [CLOUDFLARE_TUNNEL=true CLOUDFLARE_TUNNEL_TOKEN]   (web UI through Cloudflare Tunnel)
+#   [CLOUDFLARE_EMAIL_ROUTING=true]   (report mail through Cloudflare, no open ports; needs the tunnel)
 #   [ADMIN_EMAIL ADMIN_NAME ADMIN_PASSWORD]   (creates the first MSP admin)
 #
 # See docs/INSTALL.md for what each setting means.
@@ -50,7 +51,7 @@ on_error() {
 trap 'on_error "${LINENO}" "${BASH_COMMAND}"' ERR
 
 usage() {
-  sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'
   exit 0
 }
 
@@ -191,22 +192,25 @@ clean_hosts() {
 }
 
 uses_tunnel() { [[ "$(env_get CLOUDFLARE_TUNNEL)" == true ]]; }
+uses_email_routing() { [[ "$(env_get CLOUDFLARE_EMAIL_ROUTING)" == true ]]; }
 
-# COMPOSE_FILE in .env makes every "docker compose" command include the tunnel; other files listed there are kept.
+# COMPOSE_FILE in .env makes every "docker compose" command include the optional files; others listed there are kept.
 set_compose_files() {
   local files; files="$(env_get COMPOSE_FILE)"
-  if uses_tunnel; then
-    if [[ -z "$files" ]]; then
-      files=docker-compose.yml
-      # Compose only loads this one by itself while COMPOSE_FILE is unset.
-      [[ -f "${SCRIPT_DIR}/docker-compose.override.yml" ]] && files+=:docker-compose.override.yml
-    fi
-    [[ ":${files}:" == *:docker-compose.tunnel.yml:* ]] || files+=:docker-compose.tunnel.yml
-    env_set COMPOSE_FILE "$files"
-  elif [[ ":${files}:" == *:docker-compose.tunnel.yml:* ]]; then
-    files=":${files}:"; files="${files/:docker-compose.tunnel.yml:/:}"; files="${files#:}"
-    env_set COMPOSE_FILE "${files%:}"
+  if [[ -z "$files" ]]; then
+    uses_tunnel || return 0
+    files=docker-compose.yml
+    # Compose only loads this one by itself while COMPOSE_FILE is unset.
+    [[ -f "${SCRIPT_DIR}/docker-compose.override.yml" ]] && files+=:docker-compose.override.yml
   fi
+  # Ours are removed and re-added so they keep their order: email routing builds on the tunnel.
+  local f kept=''
+  for f in ${files//:/ }; do
+    [[ "$f" == docker-compose.tunnel.yml || "$f" == docker-compose.email-routing.yml ]] || kept+="${kept:+:}${f}"
+  done
+  uses_tunnel && kept+=:docker-compose.tunnel.yml
+  uses_email_routing && kept+=:docker-compose.email-routing.yml
+  env_set COMPOSE_FILE "$kept"
 }
 
 random_hex() { openssl rand -hex "$1"; }
@@ -248,7 +252,11 @@ check_requirements() {
   fi
 
   install_docker_if_needed
+}
 
+# Runs after configuration: which ports are needed depends on it.
+check_ports() {
+  uses_email_routing && return 0
   local port in_use=() ports=(25 80 443)
   uses_tunnel && ports=(25 80)
   for port in "${ports[@]}"; do
@@ -313,7 +321,7 @@ configure() {
 
   # Start from current .env values (or the caller's environment in non-interactive mode).
   local k
-  for k in APP_NAME APP_HOST WWW_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY CLOUDFLARE_TUNNEL CLOUDFLARE_TUNNEL_TOKEN; do
+  for k in APP_NAME APP_HOST WWW_HOST REPORTS_DOMAIN MX_HOSTNAME ACME_EMAIL MAIL_HOST MAIL_PORT MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS IPINFO_TOKEN DMARC_BRAND_NAME PUBLIC_SITE_ENABLED TURNSTILE_SITE_KEY TURNSTILE_SECRET_KEY CLOUDFLARE_TUNNEL CLOUDFLARE_TUNNEL_TOKEN CLOUDFLARE_EMAIL_ROUTING; do
     if [[ -z "${!k:-}" ]]; then
       local v; v="$(env_get "$k")"
       # Ignore the placeholder values from .env.example.
@@ -408,13 +416,24 @@ configure() {
   fi
 
   echo
-  echo "  ${DIM}Cloudflare Tunnel for the web UI (docs/INSTALL.md §8). Report mail still arrives directly on port 25:${RESET}"
+  echo "  ${DIM}Cloudflare Tunnel for the web UI (docs/INSTALL.md §8). Report mail is set up separately, below:${RESET}"
   ask_yes_no CLOUDFLARE_TUNNEL "Publish the web UI through Cloudflare Tunnel?"
   if [[ "$CLOUDFLARE_TUNNEL" == true ]]; then
     ask CLOUDFLARE_TUNNEL_TOKEN "Tunnel token (or the whole command Cloudflare shows)" "" secret
     # Tokens are base64 of a JSON object, so they always start with "eyJ".
     [[ "$CLOUDFLARE_TUNNEL_TOKEN" =~ (eyJ[A-Za-z0-9+/=_-]{20,}) ]] || die "That doesn't look like a tunnel token (it starts with eyJ)."
     CLOUDFLARE_TUNNEL_TOKEN="${BASH_REMATCH[1]}"
+    echo
+    echo "  ${DIM}No inbound port 25? Cloudflare Email Routing can receive the reports instead (docs/INSTALL.md §9).${RESET}"
+    echo "  ${DIM}The reports domain must then be a whole Cloudflare zone, not a subdomain.${RESET}"
+    ask_yes_no CLOUDFLARE_EMAIL_ROUTING "Receive report mail through Cloudflare Email Routing?"
+    if [[ "$CLOUDFLARE_EMAIL_ROUTING" == true && "${REPORTS_DOMAIN,,}" == "reports.${base,,}" ]]; then
+      warn "${REPORTS_DOMAIN} looks like a subdomain, which Email Routing's catch-all doesn't cover (docs/INSTALL.md §9)."
+      ask REPORTS_DOMAIN "Domain that receives reports" "$REPORTS_DOMAIN"
+      valid_hostname "$REPORTS_DOMAIN" || die "REPORTS_DOMAIN is not a valid hostname."
+    fi
+  else
+    CLOUDFLARE_EMAIL_ROUTING=false
   fi
 
   env_set APP_NAME "$APP_NAME"
@@ -439,6 +458,7 @@ configure() {
   env_set TURNSTILE_SECRET_KEY "$TURNSTILE_SECRET_KEY"
   env_set CLOUDFLARE_TUNNEL "$CLOUDFLARE_TUNNEL"
   env_set CLOUDFLARE_TUNNEL_TOKEN "$CLOUDFLARE_TUNNEL_TOKEN"
+  env_set CLOUDFLARE_EMAIL_ROUTING "$CLOUDFLARE_EMAIL_ROUTING"
   set_compose_files
 
   # Secrets: generated once, never overwritten on re-runs.
@@ -465,6 +485,14 @@ check_dns() {
   local app_host mx_host reports name www_hosts
   www_hosts="$(env_get WWW_HOST)"; www_hosts="${www_hosts//,/ }"
   app_host="$(env_get APP_HOST)"; mx_host="$(env_get MX_HOSTNAME)"; reports="$(env_get REPORTS_DOMAIN)"
+  if uses_email_routing; then
+    echo "  In Cloudflare, add the tunnel's public hostnames, each with the service http://caddy:8081:"
+    for name in $app_host $www_hosts; do printf '    %s\n' "$name"; done
+    echo "  Then set up Email Routing and the Email Worker for ${reports} (docs/INSTALL.md §9), and publish:"
+    printf '    %-45s %-5s %s\n' "*._report._dmarc.${reports}" "TXT" "\"v=DMARC1\""
+    return 0
+  fi
+
   local ips; ips="$(server_ips | paste -sd' ' -)"
 
   echo "  Publish these records in your DNS (this server's address${ips:+ appears to be: ${BOLD}${ips}${RESET}}):"
@@ -518,13 +546,18 @@ check_dns() {
 # Without -f, so COMPOSE_FILE in .env applies, exactly as when running "docker compose" by hand.
 compose() { (cd "$SCRIPT_DIR" && docker compose "$@"); }
 
+# Compose leaves a service's container running after the service is turned off.
+remove_service() {
+  docker ps -aq --filter label=com.docker.compose.project=dmarc --filter "label=com.docker.compose.service=$1" | xargs -r docker rm -f >/dev/null
+}
+
 start_stack() {
   step "Building and starting the services (the first build takes a few minutes)"
   compose up -d --build
   if ! uses_tunnel; then
-    # Compose leaves the connector running after the tunnel is turned off.
-    docker ps -aq --filter label=com.docker.compose.project=dmarc --filter label=com.docker.compose.service=cloudflared | xargs -r docker rm -f >/dev/null
+    remove_service cloudflared
   fi
+  uses_email_routing && remove_service smtp-receiver
   ok "Containers started"
 
   printf '  Waiting for the app to become ready'
@@ -609,6 +642,7 @@ main() {
     ok "Configuration written to ${ENV_FILE} (--config-only: not starting services)"
     exit 0
   fi
+  check_ports
   check_dns
   start_stack
   post_install
