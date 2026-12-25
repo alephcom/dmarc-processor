@@ -8,6 +8,7 @@ use App\Http\Middleware\EnforceTenantMfa;
 use App\Http\Middleware\RequireSuperAdminTwoFactor;
 use App\Models\Tenant;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Auth\Pages\EditProfile;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -56,6 +57,8 @@ class AppPanelProvider extends PanelProvider
             // SSO is offered on the tenant panel only; MSP admins always use password + 2FA.
             ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER, fn () => view('filament.sso-buttons'))
             ->renderHook(PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE, fn () => view('filament.login-intro'))
+            // The full layout needs a tenant, which the profile URL lacks, so link back from the simple one.
+            ->renderHook(PanelsRenderHook::SIMPLE_PAGE_START, fn () => view('filament.back-to-dashboard'), scopes: EditProfile::class)
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
