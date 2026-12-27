@@ -13,7 +13,7 @@
         "laravel/socialite": "^5.33",
         "laravel/tinker": "^3.0",
         "maxmind-db/reader": "^1.15",
-        "socialiteproviders/microsoft": "^4.10"
+        "socialiteproviders/microsoft": "^5.0"
     },
     "replace": {
         "openspout/openspout": "*"
